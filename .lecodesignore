@@ -1,0 +1,10 @@
+dist/
+node_modules/
+.codex/
+docs/
+scripts/
+tests/
+AGENTS.md
+README.md
+package-lock.json
+tsconfig.json
