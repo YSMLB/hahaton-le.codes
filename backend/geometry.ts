@@ -1,4 +1,5 @@
 import type { CatalogItem, Clearance, PlacedItem, RoomInput, Violation, Wall } from "./types.ts";
+import { effectiveItem, isFurnitureSize } from './catalog.ts';
 
 const MIN_BED_ACCESS_MM = 600;
 const DOOR_ZONE_DEPTH_MM = 800;
@@ -29,7 +30,7 @@ function getRect(item: CatalogItem, placed: PlacedItem): Rect {
     bottom: placed.zMm + (sideways ? item.widthMm : item.depthMm) };
 }
 
-function doorZone(room: RoomInput): Rect {
+export function doorZone(room: RoomInput): Rect {
   const { wall, offsetMm: start, widthMm } = room.door;
   const end = start + widthMm;
   switch (wall) {
@@ -77,11 +78,24 @@ function isLongSide(rect: Rect, side: Wall): boolean {
   return side === "east" || side === "west" ? depth >= width : width >= depth;
 }
 
+/** Resizing a bed may switch its long axis. Prefer the new long side with more clear floor. */
+export function updateBedAccess(room: RoomInput, layout: PlacedItem[], slot: PlacedItem, catalog: readonly CatalogItem[]) {
+  if (!slot.accessSide) return;
+  const rect = getRect(effectiveItem(slot, catalog), slot);
+  if (isLongSide(rect, slot.accessSide)) return;
+  const choices: Wall[] = isLongSide(rect, 'north') ? ['north', 'south'] : ['west', 'east'];
+  const clearances = choices.map(side => {
+    slot.accessSide = side;
+    return inspectLayout(room, layout, catalog).clearances.find(c => c.slotId === slot.slotId)?.actualMm ?? 0;
+  });
+  slot.accessSide = choices[clearances[1] > clearances[0] ? 1 : 0];
+}
+
 export function inspectLayout(room: RoomInput, layout: readonly PlacedItem[], catalog: readonly CatalogItem[])
   : { violations: Violation[]; clearances: Clearance[] } {
   const violations: Violation[] = [];
   const clearances: Clearance[] = [];
-  const items = new Map(catalog.map(item => [item.id, item]));
+  const ids = new Set(catalog.map(item => item.id));
   const slots = new Set<string>();
   const bodies: Body[] = [];
   const bounds = { left: 0, right: room.widthMm, top: 0, bottom: room.depthMm };
@@ -93,11 +107,15 @@ export function inspectLayout(room: RoomInput, layout: readonly PlacedItem[], ca
     }
     const { slotId } = placed;
     slots.add(slotId);
-    const item = items.get(placed.catalogItemId);
-    if (!item) {
+    if (!ids.has(placed.catalogItemId)) {
       violations.push({ code: "unknown_catalog_item", slotId, message: "Этого предмета больше нет в каталоге." });
       continue;
     }
+    if (placed.dimensions !== undefined && !isFurnitureSize(placed.dimensions)) {
+      violations.push({ code: "invalid_placement", slotId, message: "Проверьте размеры предмета." });
+      continue;
+    }
+    const item = effectiveItem(placed,catalog);
     if (![0, 90, 180, 270].includes(placed.rotationDeg) || !Number.isSafeInteger(placed.xMm) ||
         !Number.isSafeInteger(placed.zMm) || ![item.widthMm, item.depthMm, item.heightMm].every(finiteSize)) {
       violations.push({ code: "invalid_placement", slotId, message: "Проверьте размеры, координаты и поворот предмета." });

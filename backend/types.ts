@@ -1,5 +1,10 @@
 export type Wall = 'north' | 'east' | 'south' | 'west'
-export type Category = 'bed' | 'wardrobe' | 'desk'
+export type Category = 'bed' | 'wardrobe' | 'desk' | 'chair' | 'tv'
+export interface FurnitureDimensions {
+  widthMm: number
+  depthMm: number
+  heightMm: number
+}
 
 export interface Opening {
   wall: Wall
@@ -19,17 +24,15 @@ export interface RoomInput {
   window: WindowOpening
   budgetKopecks: number
 }
-export interface CatalogItem {
+export interface CatalogItem extends FurnitureDimensions {
   id: string
   category: Category
   name: string
-  widthMm: number
-  depthMm: number
-  heightMm: number
   priceKopecks: number
   assetId: string
 }
 export interface PlacedItem {
+  dimensions?: FurnitureDimensions
   slotId: string
   catalogItemId: string
   xMm: number

@@ -1,4 +1,4 @@
-import { CATALOG, type Clearance, type PlacedItem, type RoomInput } from '../backend/index.ts'
+import { effectiveItem, type Clearance, type PlacedItem, type RoomInput } from '../backend/index.ts'
 
 type Vertex = [number, number, number]
 const ink = '#102C24'
@@ -7,7 +7,7 @@ function shade(hex:string, factor:number) {
 }
 
 /** Orthographic room view for the scrollable home card. All geometry stays in world coordinates. */
-export function roomDrawing(room:RoomInput, layout:PlacedItem[], clearance?:Clearance, interactive=false) {
+export function roomDrawing(room:RoomInput, layout:PlacedItem[], clearance?:Clearance, interactive=false, height=interactive?292:174) {
   const { widthMm:w, depthMm:d, heightMm:h }=room
   let yaw=Math.PI/4
   function render() {
@@ -45,7 +45,7 @@ export function roomDrawing(room:RoomInput, layout:PlacedItem[], clearance?:Clea
     for(let z=200;z<d;z+=200)art+=line('#B99A75',[0,0,z],[w,0,z])
     walls.forEach((_,i)=>{if(behind[i])art+=wall(i)})
     const furniture=layout.map(slot=>{
-      const item=CATALOG.find(row=>row.id===slot.catalogItemId)!
+      const item=effectiveItem(slot)!
       const q=slot.rotationDeg/90, a=q%2?item.depthMm:item.widthMm,b=q%2?item.widthMm:item.depthMm
       return {slot,item,a,b,depth:(slot.xMm+a/2)*s+(slot.zMm+b/2)*c}
     }).sort((a,b)=>a.depth-b.depth)
@@ -68,13 +68,19 @@ export function roomDrawing(room:RoomInput, layout:PlacedItem[], clearance?:Clea
       }
       const height=item.heightMm
       if(item.category==='bed'){
-        art+=part(0,0,1,1,0,300,'#A88662')+part(.014,.015,.972,.97,300,455,'#F7EFDD')+
-          part(.012,.32,.976,.67,455,468,'#82A28D')
-        for(const x of [.05,.52]) art+=part(x,.05,.43,.20,455,508,'#FFF7E4')
-        for(const z of [.44,.59,.74,.89])art+=part(.02,z,.96,.009,468,469,'#A4BBA7')
+        art+=part(0,0,1,.055,0,height,'#AE8C6D')+part(0,0,1,1,0,height*.33,'#A88662')+part(.014,.015,.972,.97,height*.33,height*.51,'#F7EFDD')+
+          part(.012,.32,.976,.67,height*.51,height*.52,'#82A28D')
+        for(const x of [.05,.52]) art+=part(x,.05,.43,.20,height*.51,height*.565,'#FFF7E4')
+        for(const z of [.44,.59,.74,.89])art+=part(.02,z,.96,.009,height*.52,height*.521,'#A4BBA7')
+      } else if(item.category==='tv'){
+        art+=part(.23,.13,.54,.74,0,height*.035,'#333D42')+part(.47,.41,.06,.18,height*.035,height*.17,'#434B4E')+
+          part(0,.42,1,.16,height*.17,height,'#253038')+part(.025,.58,.95,.012,height*.20,height*.97,'#476270')
+      } else if(item.category==='chair'){
+        for(const x of [.07,.84])for(const z of [.06,.83])art+=part(x,z,.075,.075,0,height*.48,'#8D6F50')
+        art+=part(.02,.03,.96,.92,height*.46,height*.54,'#91AC98')+part(.03,.015,.94,.09,height*.53,height,'#758F7A')
       } else if(item.category==='desk'){
-        for(const x of [.04,.90])for(const z of [.05,.89])art+=part(x,z,.06,.06,0,height-45,'#986F4E')
-        art+=part(0,0,1,1,height-45,height,'#C69B70')
+        for(const x of [.04,.90])for(const z of [.05,.89])art+=part(x,z,.06,.06,0,height*.94,'#986F4E')
+        art+=part(0,0,1,1,height*.94,height,'#C69B70')
       } else {
         art+=part(0,0,1,1,0,height,'#BF976F')
         for(const x of [.46,.53])art+=part(x,.985,.013,.02,height*.45,height*.56,'#EAD4A3')
@@ -83,10 +89,10 @@ export function roomDrawing(room:RoomInput, layout:PlacedItem[], clearance?:Clea
     walls.forEach((_,i)=>{if(!behind[i])art+=wall(i)})
     return SvgSource('<svg xmlns="http://www.w3.org/2000/svg" width="320" height="310" viewBox="0 0 320 310"><rect width="320" height="310" rx="14" fill="'+ink+'"/>'+art+badge+'</svg>')
   }
-  const image=UIImage(render()).style({width:'100%',height:interactive?292:174,objectFit:'contain'})
+  const image=UIImage(render()).style({width:'100%',height,objectFit:'contain'})
   if(interactive)return UIButton(image).style({width:'100%',backgroundColor:ink,borderRadius:14}).named('home-room-orbit').onTouchStart(ev=>{
     const start=yaw,x=ev.clientX
-    const move=(pos:{clientX:number})=>{yaw=start+(pos.clientX-x)*.012;image.src=render()}
+    const move=(pos:{clientX:number})=>{yaw=start-(pos.clientX-x)*.012;image.src=render()}
     ev.track({claim:'pan-x',onMove:move,onEnd:move})
   })
   return image

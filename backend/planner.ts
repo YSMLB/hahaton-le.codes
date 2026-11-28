@@ -1,5 +1,6 @@
 import { CATALOG, calculateEstimate } from './catalog.ts'
 import { inspectLayout, layoutCandidates, validateRoom } from './layout.ts'
+import { updateBedAccess } from './geometry.ts'
 import type { CatalogItem, Clearance, Estimate, FieldError, PlacedItem, RoomInput, SavedProject, Violation } from './types.ts'
 
 export interface Plan {
@@ -57,7 +58,12 @@ export function previewReplacement(project: Pick<SavedProject, 'room' | 'layout'
   if (!slot || !current || !replacement || replacement.category !== current.category) {
     return { status: 'invalid_selection', reason: 'Выберите предмет той же категории из каталога.' }
   }
-  const layout = project.layout.map(item => item.slotId === slotId ? { ...item, catalogItemId } : { ...item })
+  const layout: PlacedItem[] = project.layout.map(item => {
+    if (item.slotId !== slotId) return { ...item, ...(item.dimensions && {dimensions:{...item.dimensions}}) }
+    const { dimensions: _dimensions, ...placement } = item
+    return { ...placement, catalogItemId }
+  })
+  if (replacement.category === 'bed') updateBedAccess(project.room, layout, layout.find(item => item.slotId === slotId)!, catalog)
   const { clearances, violations } = inspectLayout(project.room, layout, catalog)
   const room = { ...project.room, door: { ...project.room.door }, window: { ...project.room.window } }
   return { status: 'preview', plan: planWithEstimate(room, layout, catalog, clearances), violations, canApply: violations.length === 0 }
@@ -65,9 +71,9 @@ export function previewReplacement(project: Pick<SavedProject, 'room' | 'layout'
 
 export function restorePlan(project: SavedProject): Plan | undefined {
   const parsed = validateRoom(project.room)
-  if (!parsed.ok || !Array.isArray(project.layout) || project.layout.length !== 3) return
+  if (!parsed.ok || !Array.isArray(project.layout) || project.layout.length < 3 || project.layout.length > 5) return
   const categories = new Set(project.layout.map(placed => CATALOG.find(item => item.id === placed.catalogItemId)?.category))
-  if (!categories.has('bed') || !categories.has('desk') || !categories.has('wardrobe')) return
+  if (categories.size !== project.layout.length || !categories.has('bed') || !categories.has('desk') || !categories.has('wardrobe')) return
   const inspection = inspectLayout(parsed.room, project.layout, CATALOG)
   if (inspection.violations.length) return
   return planWithEstimate(parsed.room, project.layout, CATALOG, inspection.clearances)

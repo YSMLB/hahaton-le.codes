@@ -3,6 +3,6 @@
     "name": "RoomVision",
     "slug": "roomvision",
     "orientation": "portrait",
-    "userInterfaceStyle": "light"
+    "userInterfaceStyle": "automatic"
   }
 }

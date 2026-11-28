@@ -1,4 +1,4 @@
-import { CATALOG, createRoomVision } from '../backend/index.ts'
+import { CATALOG, effectiveItem, createRoomVision } from '../backend/index.ts'
 import { createRoomScene } from './scene/roomScene.ts'
 import { createScreens } from './screens.ts'
 import { openPlacement } from './placement.ts'
@@ -37,8 +37,8 @@ export function startRoomVision() {
     message = ''
     screens.home()
   }
-  function openPlan() {
-    message = ''
+  function openPlan(notice='') {
+    message = notice
     failed = false
     refresh()
     if (!failed) view?.open()
@@ -53,30 +53,32 @@ export function startRoomVision() {
     const e = plan.estimate
     const rows = e.lines.map(line => UIRow(label(line.name), label(money(line.priceKopecks),16,true)).style({
       justifyContent:'space-between', padding:14, backgroundColor:colors().card, borderRadius:12 }))
+    screens.rememberPlan(estimate)
     const body=UIColumn(label('Смета спальни',30),label('Предварительная смета мебели',14),
       UIColumn(label('Всего за мебель',14,false,'#DCE5D0'),label(money(e.totalKopecks),30,false,'#FFF9EC'),
         label((e.remainingKopecks<0?'Сверх бюджета ':'Осталось в бюджете ')+money(Math.abs(e.remainingKopecks)),14,false,'#DCE5D0'))
         .style({padding:18,gap:5,borderRadius:10,backgroundColor:'#102C24'}),...rows,
       UIRow(label('Бюджет'),label(money(e.budgetKopecks),16,true)).style({justifyContent:'space-between',padding:12}),
       button('К планировке','estimate-back',openPlan)).style({gap:12,padding:18})
-    UIScreen(UIScrollable(body).style({flex:1})).style({paddingTop:'comfort-top',paddingBottom:'comfort-bottom',backgroundColor:colors().bg})
+    UIScreen(body.style({flex:1}),screens.nav('plan')).style({paddingTop:'comfort-top',paddingBottom:'comfort-bottom',backgroundColor:colors().bg})
       .named('estimate-screen').onBack(openPlan).open()
   }
   function refresh() {
     const state = app.getState()
     const plan = state.preview?.plan ?? state.confirmed
     if (!plan) { screens.home(); return }
+    screens.rememberPlan(()=>{refresh();if(!failed)view?.open()})
     const p = colors()
     const clear = plan.clearances[0]
     const active = plan.layout.find(item => item.slotId === selected) ?? plan.layout[0]
-    const item = CATALOG.find(c => c.id === active.catalogItemId)!
+    const item = effectiveItem(active)!
     const toggle = () => { screens.toggleTheme(); refresh() }
     const room=plan.room
     const dim=(mm:number)=>String(mm/1000).replace('.',',')
     const top=UIColumn(
-      UIRow(button('‹ Главная','home',leave),button(screens.isDark()?'Тема: тёмная':'Тема: светлая','plan-theme',toggle))
+      UIRow(button('‹','home',leave),label('Моя спальня',23),button(screens.isDark()?'Тема: тёмная':'Тема: светлая','plan-theme',toggle))
         .style({alignItems:'center',justifyContent:'space-between'}),
-      label('Моя спальня',29),label(dim(room.widthMm)+' × '+dim(room.depthMm)+' м · '+(state.preview?'Примерка':'План комнаты'),13,false,p.sub),
+      label(dim(room.widthMm)+' × '+dim(room.depthMm)+' м · '+(state.preview?'Примерка':'План комнаты'),13,false,p.sub),
       UIRow(button('План','view-plan',()=>{planView=true;refresh()},planView),
         button('Объём','view-volume',()=>{planView=false;refresh()},!planView))
         .style({gap:6,backgroundColor:'#102C24',padding:8,borderRadius:10})
@@ -102,21 +104,21 @@ export function startRoomVision() {
         row(...actions))
     } else {
       const tabs = plan.layout.map(slot => {
-        const c = CATALOG.find(entry=>entry.id === slot.catalogItemId)!
-        return button(c.name.split(' ')[0],'select-'+slot.slotId,()=>{selected=slot.slotId;message='';refresh()},active.slotId===slot.slotId)
+        const c = effectiveItem(slot)!
+        return button(c.category==='tv'?'ТВ':c.name.split(' ')[0],'select-'+slot.slotId,()=>{selected=slot.slotId;message='';refresh()},active.slotId===slot.slotId).style({paddingHorizontal:2})
       })
-      const edit = [button('Переставить','move',()=>openPlacement(app,active.slotId,screens.isDark(),openPlan),item.category!=='bed')]
+      const edit = [button('Переставить','move',()=>openPlacement(app,active.slotId,screens.isDark,openPlan,()=>screens.nav('plan'),screens.rememberPlan,screens.stepMm),item.category!=='bed')]
       if (item.category === 'bed') edit.push(button('Сменить размер','replace',()=>{
         const other = CATALOG.find(c=>c.category==='bed' && c.id!==item.id)!
         app.previewReplacement(active.slotId,other.id); message='';refresh()
       },true))
-      panel = UIColumn(sum,info,row(...tabs),label(item.name+'  ·  '+money(item.priceKopecks),14),row(...edit),
+      panel = UIColumn(sum,...((device.height||844)>700?[info]:[]),row(...tabs),row(...edit),
         row(button('Параметры','edit-room',screens.parameters),button('Смета','estimate',estimate),button('Сохранить','save',()=>{
           message = app.saveProject().status==='saved' ? 'Проект сохранён на устройстве' : 'Не удалось сохранить. Попробуйте ещё раз.'
           refresh()
         })),...(message ? [note] : []))
     }
-    panel.style({gap:7,padding:14,backgroundColor:p.bg})
+    panel.style({gap:5,padding:10,backgroundColor:p.bg})
     if (!failed) {
       try {
         if (!view) {
@@ -126,8 +128,8 @@ export function startRoomVision() {
         view.setPlanView(planView)
         view.setDark(screens.isDark())
         view.render(plan.room,plan.layout,CATALOG,clear)
-        view.scene.widgets(UIWidget(top).style({top:0,left:0,right:0,paddingTop:'comfort-top',paddingHorizontal:12,backgroundColor:p.bg}),
-          UIWidget(panel).style({bottom:0,left:0,right:0,paddingBottom:'comfort-bottom',backgroundColor:p.bg}))
+        view.scene.widgets(UIWidget(top).style({top:0,left:0,right:0,paddingTop:'comfort-top',paddingHorizontal:12,backgroundColor:p.bg}).onLayout(box=>view?.setInset('top',box.height)),
+          UIWidget(UIColumn(panel,screens.nav('plan'))).style({bottom:0,left:0,right:0,paddingBottom:'comfort-bottom',backgroundColor:p.bg}).onLayout(box=>view?.setInset('bottom',box.height)))
         return
       } catch { failed = true }
     }

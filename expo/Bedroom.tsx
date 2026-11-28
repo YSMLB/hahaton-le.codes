@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { PanResponder, View } from 'react-native';
 import Svg, { G, Line, Polygon, Rect, Text } from 'react-native-svg';
-import { CATALOG, WALL_PAINTS, type Clearance, type PlacedItem, type RoomInput, type Wall } from '../backend/index.ts';
+import { effectiveItem, WALL_PAINTS, type Clearance, type PlacedItem, type RoomInput, type Wall } from '../backend/index.ts';
 
 type Point = [number, number];
 type Props = {
@@ -18,7 +18,7 @@ export function Bedroom({room, layout, clearance, selected, pick, orbitEnabled, 
     onMoveShouldSetPanResponderCapture: (_, g) => Math.abs(g.dx) > 6 && Math.abs(g.dx) > Math.abs(g.dy),
     onPanResponderGrant: () => { start.current = angle.current; },
     onPanResponderMove: (_, g) => {
-      angle.current = start.current + g.dx * .012;
+      angle.current = start.current - g.dx * .012;
       setYaw(angle.current);
     },
   }), []);
@@ -63,7 +63,7 @@ export function Bedroom({room, layout, clearance, selected, pick, orbitEnabled, 
     </G>;
   };
   const pieces=layout.map(slot=>{
-    const item=CATALOG.find(it=>it.id===slot.catalogItemId)!;
+    const item=effectiveItem(slot);
     const turn=slot.rotationDeg/90, width=turn%2?item.depthMm:item.widthMm, depth=turn%2?item.widthMm:item.depthMm;
     const x=slot.xMm,z=slot.zMm;
     const local=(u:number,v:number):Point=>{
@@ -99,11 +99,12 @@ export function Bedroom({room, layout, clearance, selected, pick, orbitEnabled, 
       {carpet}
       {pieces.map(({slot,item,part,local})=><G key={slot.slotId} onPress={pick?()=>pick(slot.slotId):undefined}>
         {item.category==='bed'?<>
-          {part(0,0,1,1,0,340,'#AD8966')}
-          {part(.015,.01,.97,.98,340,155,'#FFF4D9')}
-          {part(0,.28,1,.71,495,60,selected===slot.slotId?'#87AB8B':'#8DA78C')}
-          {[.36,.49,.62,.75,.88].map((v,i)=>line(project(...local(.025,v),556),project(...local(.975,v),556),'#B2BDA2',.8,i))}
-          {[.045,.52].map(u=><G key={u}>{part(u,.025,.435,.21,495,90,'#FFF7E2')}</G>)}
+          {part(0,0,1,.045,0,item.heightMm,'#977754')}
+          {part(0,0,1,1,0,item.heightMm*.38,'#AD8966')}
+          {part(.015,.01,.97,.98,item.heightMm*.38,item.heightMm*.17,'#FFF4D9')}
+          {part(0,.28,1,.71,item.heightMm*.55,item.heightMm*.07,selected===slot.slotId?'#87AB8B':'#8DA78C')}
+          {[.36,.49,.62,.75,.88].map((v,i)=>line(project(...local(.025,v),item.heightMm*.621),project(...local(.975,v),item.heightMm*.621),'#B2BDA2',.8,i))}
+          {[.045,.52].map(u=><G key={u}>{part(u,.025,.435,.21,item.heightMm*.55,item.heightMm*.1,'#FFF7E2')}</G>)}
         </>:item.category==='wardrobe'?<>
           {part(0,0,1,1,0,item.heightMm,'#BF966B')}
           {([0,1] as const).filter(v=>{
@@ -111,11 +112,19 @@ export function Bedroom({room, layout, clearance, selected, pick, orbitEnabled, 
             return (u1-u0)*s+(v1-v0)*c>0;
           }).map(v=><G key={v}>
             {line(project(...local(.5,v)),project(...local(.5,v),item.heightMm),'#7C5F48',.6)}
-            {[.44,.56].map((u,i)=>line(project(...local(u,v),940),project(...local(u,v),1140),'#E5CA9F',1,i))}
+            {[.44,.56].map((u,i)=>line(project(...local(u,v),item.heightMm*.45),project(...local(u,v),item.heightMm*.55),'#E5CA9F',1,i))}
           </G>)}
+        </>:item.category==='tv'?<>
+          {part(.17,.03,.66,.94,0,item.heightMm*.045,'#404843')}
+          {part(.46,.43,.08,.14,0,item.heightMm*.18,'#373C3B')}
+          {part(0,.42,1,.16,item.heightMm*.15,item.heightMm*.85,'#26373A')}
+        </>:item.category==='chair'?<>
+          {[.04,.86].flatMap(u=>[.04,.86].map(v=><G key={u+','+v}>{part(u,v,.1,.1,0,item.heightMm*.46,'#9D7B59')}</G>))}
+          {part(0,0,1,.11,item.heightMm*.46,item.heightMm*.54,'#957657')}
+          {part(0,.08,1,.92,item.heightMm*.46,item.heightMm*.11,'#819F8C')}
         </>:<>
-          {[.04,.88].flatMap(u=>[.04,.88].map(v=><G key={u+','+v}>{part(u,v,.08,.08,0,690,'#987350')}</G>))}
-          {part(0,0,1,1,690,60,'#CFAB7D')}
+          {[.04,.88].flatMap(u=>[.04,.88].map(v=><G key={u+','+v}>{part(u,v,.08,.08,0,item.heightMm*.92,'#987350')}</G>))}
+          {part(0,0,1,1,item.heightMm*.92,item.heightMm*.08,'#CFAB7D')}
         </>}
       </G>)}
       {edges.filter(wall=>normals[wall]>0).map(drawWall)}

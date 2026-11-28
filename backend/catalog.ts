@@ -1,4 +1,4 @@
-import type { CatalogItem, Estimate, PlacedItem } from './types.ts';
+import type { CatalogItem, Estimate, FurnitureDimensions, PlacedItem } from './types.ts';
 
 export const CATALOG_VERSION = 'bedroom-v1';
 
@@ -23,7 +23,32 @@ export const CATALOG: readonly CatalogItem[] = [
     widthMm: 550, depthMm: 1000, heightMm: 750,
     priceKopecks: 1_190_000, assetId: 'desk-55',
   },
+  {
+    id: 'chair', category: 'chair', name: 'Стул',
+    widthMm: 450, depthMm: 480, heightMm: 850,
+    priceKopecks: 499_000, assetId: 'chair',
+  },
+  {
+    id: 'tv', category: 'tv', name: 'Телевизор',
+    widthMm: 1000, depthMm: 250, heightMm: 620,
+    priceKopecks: 2_999_000, assetId: 'tv',
+  },
 ];
+
+export function isFurnitureSize(value: unknown): value is FurnitureDimensions {
+  if (!value || typeof value !== 'object') return false;
+  const { widthMm, depthMm, heightMm } = value as Partial<FurnitureDimensions>;
+  return [widthMm, depthMm, heightMm].every(n => typeof n === 'number' && Number.isSafeInteger(n) && n > 0);
+}
+
+export function effectiveItem(slot: PlacedItem, catalog: readonly CatalogItem[] = CATALOG): CatalogItem {
+  const base = catalog.find(item => item.id === slot.catalogItemId);
+  if (!base) throw new CatalogError('Позиция отсутствует в каталоге: ' + slot.catalogItemId);
+  if (!slot.dimensions) return base;
+  const { widthMm, depthMm, heightMm } = slot.dimensions;
+  const name = base.name.replace(/\s+[\d.,]+\s*×\s*[\d.,]+$/, '') + ' ' + widthMm / 10 + ' × ' + depthMm / 10;
+  return { ...base, widthMm, depthMm, heightMm, name };
+}
 
 export class CatalogError extends Error {
   constructor(message: string) {
@@ -51,14 +76,15 @@ export function calculateEstimate(
   }
 
   let totalKopecks = 0;
-  const lines = layout.map(({ slotId, catalogItemId }) => {
+  const lines = layout.map(slot => {
+    const { slotId, catalogItemId } = slot;
     const item = byId.get(catalogItemId);
     if (!item) throw new CatalogError('Позиция отсутствует в каталоге: ' + catalogItemId);
     totalKopecks += item.priceKopecks;
     if (!Number.isSafeInteger(totalKopecks)) {
       throw new RangeError('Сумма сметы слишком велика для точного расчёта.');
     }
-    return { slotId, catalogItemId, name: item.name, priceKopecks: item.priceKopecks };
+    return { slotId, catalogItemId, name: effectiveItem(slot,catalog).name, priceKopecks: item.priceKopecks };
   });
 
   return {

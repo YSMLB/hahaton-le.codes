@@ -1,4 +1,4 @@
-import { CATALOG_VERSION } from './catalog.ts';
+import { CATALOG_VERSION, isFurnitureSize } from './catalog.ts';
 import { validateRoom } from './layout.ts';
 import type { PlacedItem, SavedProject } from './types.ts';
 
@@ -26,6 +26,7 @@ function isPlacedItem(value: unknown): value is PlacedItem {
   if (!isRecord(value)) return false;
   const { slotId, catalogItemId, xMm, zMm, rotationDeg, accessSide } = value;
   return typeof slotId === 'string' && slotId.length > 0
+    && (value.dimensions === undefined || isFurnitureSize(value.dimensions))
     && typeof catalogItemId === 'string' && catalogItemId.length > 0
     && Number.isSafeInteger(xMm) && Number.isSafeInteger(zMm)
     && (rotationDeg === 0 || rotationDeg === 90 || rotationDeg === 180 || rotationDeg === 270)

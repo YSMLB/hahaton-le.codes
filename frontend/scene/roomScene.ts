@@ -1,3 +1,4 @@
+import { effectiveItem } from '../../backend/index.ts'
 import type { CatalogItem, Clearance, PlacedItem, RoomInput, Wall } from '../../backend/types.ts'
 import { cushion, oakFloor } from './surfaces.ts'
 
@@ -80,6 +81,15 @@ function drawFurniture(box: Box, slot: PlacedItem, item: CatalogItem) {
     part('Отворот', .5, .581, .412, .975, .095, .09, '#A9BCAD')
     part('Льняная дорожка', .5, .60, .815, .977, .047, .18, '#BA8D71')
     for (const x of [.26, .74]) part('Подушка', x, .62, .18, .43, .20, .215, '#FCF4E2')
+  } else if (item.category === 'chair') {
+    for (const x of [.09,.91]) for (const z of [.09,.91]) part('Ножка стула',x,.24,z,.075,.48,.075,'#8D6F50')
+    part('Сиденье',.5,.50,.50,.98,.10,.96,'#91AC98')
+    part('Спинка стула',.5,.75,.055,.96,.50,.09,'#758F7A')
+  } else if (item.category === 'tv') {
+    part('Подставка ТВ',.5,.02,.50,.54,.04,.75,'#333D42')
+    part('Стойка ТВ',.5,.11,.50,.06,.15,.18,'#434B4E')
+    part('Телевизор',.5,.585,.5,1,.83,.16,'#253038')
+    part('Экран',.5,.585,.587,.95,.77,.012,'#476270')
   } else if (item.category === 'wardrobe') {
     part('Шкаф', .5, .5, .5, 1, 1, 1, '#977554')
     for (const x of [.25, .75]) part('Фасад', x, .5, .015, .48, .97, .03, '#C3A581')
@@ -126,7 +136,8 @@ export function createRoomScene(onPick: (slotId: string) => void) {
   let current: RoomInput | undefined
   let yaw = -.70, pitch = .80
   let orbitDragged = false, planView=false
-  let magnification = .88
+  let magnification = .95
+  const insets={top:120,bottom:280}
 
   const box: Box = (name, center, size, color, slot) => {
     let material = materials.get(color)
@@ -161,17 +172,19 @@ export function createRoomScene(onPick: (slotId: string) => void) {
   function positionCamera() {
     if (!current) return
     const w = current.widthMm / 1000, d = current.depthMm / 1000, h = current.heightMm / 1000
-    const target: Triple = [w / 2, h * .32, d / 2]
+    const target: Triple = [w / 2, h * .5, d / 2]
     const [viewW, viewH] = scene.camera.displaySize
     const aspect = viewW > 0 && viewH > 0 ? viewW / viewH : 390 / 844
-    const halfFov = Math.atan(Math.tan(scene.camera.fov * Math.PI / 360) * Math.min(aspect, 1))
+    const height=viewH||device.height||844
+    const available=Math.max(60,height-insets.top-insets.bottom)
+    const halfFov = Math.atan(Math.tan(scene.camera.fov * Math.PI / 360) * Math.min(aspect, available/height))
     const radius = Math.hypot(w, d, h * 1.10) / (2 * Math.sin(halfFov) * magnification)
     const cameraPitch=planView?Math.PI/2-.001:pitch, cameraYaw=planView?0:yaw
     const dx = Math.sin(cameraYaw), dz = Math.cos(cameraYaw)
     // Reserve the lower part of a portrait view for the editing tray. Translate
     // along camera-up so the perspective, orbit angles and picking ray stay coherent.
     if (aspect < 1) {
-      const portraitOffset = Math.min(70 / (viewH || 844), .12)
+      const portraitOffset=(insets.bottom-insets.top)/(2*height)
       const shift = 2 * radius * Math.tan(scene.camera.fov * Math.PI / 360) * portraitOffset
       target[0] += shift * Math.sin(cameraPitch) * dx
       target[1] -= shift * Math.cos(cameraPitch)
@@ -211,7 +224,7 @@ export function createRoomScene(onPick: (slotId: string) => void) {
   }
   function render(room: RoomInput, layout: readonly PlacedItem[], catalog: readonly CatalogItem[], clearance?: Clearance | null) {
     const entries = layout.map(slot => {
-      const item = catalog.find(entry => entry.id === slot.catalogItemId)
+      const item = effectiveItem(slot,catalog)
       if (!item) throw new Error('Позиция отсутствует в каталоге: ' + slot.catalogItemId)
       return { slot, item }
     })
@@ -240,6 +253,9 @@ export function createRoomScene(onPick: (slotId: string) => void) {
     sun.destroy()
     scene.destroy()
   }
+  function setInset(edge:'top'|'bottom',value:number) {
+    if(value>0&&insets[edge]!==value){insets[edge]=value;positionCamera()}
+  }
   function setPlanView(value:boolean) {
     if(planView!==value){planView=value;positionCamera()}
   }
@@ -251,5 +267,5 @@ export function createRoomScene(onPick: (slotId: string) => void) {
     magnification = Math.max(.65, Math.min(1.75, magnification * factor))
     positionCamera()
   }
-  return { scene, render, setDark, setPlanView, zoom, open: () => scene.open(), destroy }
+  return { scene, render, setDark, setInset, setPlanView, zoom, open: () => scene.open(), destroy }
 }
