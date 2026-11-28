@@ -1,9 +1,10 @@
+import { Bedroom } from './Bedroom.tsx';
 import React, { useEffect, useRef, useState, type ReactNode } from 'react';
-import { BackHandler, Keyboard, Modal, PanResponder, Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { BackHandler, Keyboard, Modal, Platform, PanResponder, Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import Svg, { Polygon, Rect, Line, Text as SvgText } from 'react-native-svg';
-import { CATALOG, createRoomVision, exampleBedroom, generateLayout, previewReplacement, type Clearance, type Estimate, type PlacedItem, type RoomInput, type Wall } from '../backend/index.ts';
+import Svg, { G, Rect, Line, Text as SvgText } from 'react-native-svg';
+import { CATALOG, WALL_PAINTS, createRoomVision, exampleBedroom, generateLayout, previewReplacement, type Clearance, type PlacedItem, type RoomInput, type Wall } from '../backend/index.ts';
 
 const projectKey = 'roomvision.project';
 const preferencesKey = 'roomvision.preferences';
@@ -28,74 +29,6 @@ const footprint = (slot: PlacedItem) => {
   return slot.rotationDeg % 180 ? [item.depthMm, item.widthMm] : [item.widthMm, item.depthMm];
 };
 
-function Bedroom({ room, layout, pick, selected, clearance, height = 212, orbitEnabled = false }: {
-  room: RoomInput; layout: PlacedItem[]; pick?: (slot: string) => void; selected?: string;
-  clearance?: Clearance; height?: number; orbitEnabled?: boolean;
-}) {
-  const [angle, setAngle] = useState(Math.PI / 4);
-  const angleRef = useRef(angle);
-  const anchor = useRef(angle);
-  const orbit = useRef(PanResponder.create({
-    onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 7 && Math.abs(g.dx) > Math.abs(g.dy),
-    onPanResponderGrant: () => { anchor.current = angleRef.current; },
-    onPanResponderMove: (_, g) => { angleRef.current = anchor.current + g.dx * .009; setAngle(angleRef.current); },
-  })).current;
-  const scale = Math.min(282 / Math.hypot(room.widthMm, room.depthMm), 185 / (Math.hypot(room.widthMm, room.depthMm)*.48 + room.heightMm*.66));
-  const c = Math.cos(angle), s = Math.sin(angle);
-  function point(x: number, z: number, y = 0) {
-    const dx = x - room.widthMm / 2, dz = z - room.depthMm / 2;
-    return [160 + (dx*c-dz*s)*scale, 142 + ((dx*s+dz*c)*.48-y*.66)*scale];
-  }
-  type Point = ReturnType<typeof point>;
-  const p = (points: Point[]) => points.map(pt => pt.join(',')).join(' ');
-  const w = room.widthMm, d = room.depthMm, h = room.heightMm;
-  const edges = [[0,0,w,0],[w,0,w,d],[0,d,w,d],[0,0,0,d]];
-  const far = [s >= 0 ? 3 : 1, c >= 0 ? 0 : 2];
-  const bed = layout.find(slot => slot.slotId === clearance?.slotId);
-  const strip = bed && clearance && accessStrip(bed, clearance.actualMm);
-  return <View {...(pick || orbitEnabled ? orbit.panHandlers : {})} accessibilityLabel="План спальни">
-    <Svg width="100%" height={height} viewBox="0 0 320 212">
-      <Polygon points={p([point(0,0),point(w,0),point(w,d),point(0,d)])} fill="#D7BC95"/>
-      {Array.from({length:Math.min(34,Math.floor(d/140))},(_,i)=>{
-        const [x1,y1]=point(0,(i+1)*140), [x2,y2]=point(w,(i+1)*140);
-        return <Line key={i} x1={x1} x2={x2} y1={y1} y2={y2} stroke="#BE9E76" strokeWidth=".6"/>;
-      })}
-      {edges.map(([x,z,a,b],i)=>{
-        if(!far.includes(i))return null;
-        const win = walls[i]===room.window.wall;
-        const alongX = x!==a;
-        const start = room.window.offsetMm, end = start + room.window.widthMm;
-        const q = (u:number,y:number)=>point(alongX?x+u:x,alongX?z:z+u,y);
-        return <React.Fragment key={i}>
-          <Polygon points={p([point(x,z),point(a,b),point(a,b,h),point(x,z,h)])} fill={i%2?'#D8CFBB':'#EFE7D7'}/>
-          {win && <Polygon points={p([q(start,room.window.sillHeightMm),q(end,room.window.sillHeightMm),q(end,room.window.sillHeightMm+room.window.heightMm),q(start,room.window.sillHeightMm+room.window.heightMm)])} fill="#BFD7D6" stroke="#FFF9EC" strokeWidth="2"/>}
-        </React.Fragment>;
-      })}
-      {strip && clearance && <Polygon points={p([point(strip.x,strip.z),point(strip.x+strip.w,strip.z),
-        point(strip.x+strip.w,strip.z+strip.d),point(strip.x,strip.z+strip.d)])}
-        fill={clearance.actualMm < clearance.minimumMm ? '#D98B58' : '#A5C1A5'}/>}
-      {[...layout].sort((a,b)=>(a.xMm-b.xMm)*s+(a.zMm-b.zMm)*c).map(slot=>{
-        const item=itemOf(slot), [width,depth]=footprint(slot), x=slot.xMm,z=slot.zMm;
-        const top=item.category==='bed'?item.heightMm*.62:item.heightMm;
-        const face=(height:number)=>[point(x,z,height),point(x+width,z,height),point(x+width,z+depth,height),point(x,z+depth,height)];
-        const base=face(item.category==='desk'?top-50:0), surface=face(top);
-        const select=pick ? ()=>pick(slot.slotId) : undefined;
-        return <React.Fragment key={slot.slotId}>
-          {item.category==='desk' && base.map(([bx,by],i)=>{
-            const [tx,ty]=face(0)[i]; return <Line key={i} x1={bx} y1={by} x2={tx} y2={ty} stroke="#6D6656" strokeWidth="2"/>;
-          })}
-          {base.map((_,i)=>{
-            const j=(i+1)%4;
-            return <Polygon key={i} points={p([base[i],base[j],surface[j],surface[i]])} fill={item.category==='bed'?'#B09879':'#A68965'} onPress={select}/>;
-          })}
-          <Polygon points={p(surface)} fill={colors[item.category]} stroke={selected===slot.slotId?'#244E3E':'#AA9275'} strokeWidth={selected===slot.slotId?1.6:.5} onPress={select}/>
-          {item.category==='bed' && <Polygon points={p([point(x+90,z+70,top+32),point(x+width-90,z+70,top+32),point(x+width-90,z+depth*.23,top+32),point(x+90,z+depth*.23,top+32)])} fill="#FFF4DC" onPress={select}/>}
-        </React.Fragment>;
-      })}
-    </Svg>
-  </View>;
-}
-
 function accessStrip(bed: PlacedItem, gap: number) {
   const [w,d] = footprint(bed);
   const x = bed.xMm, z = bed.zMm;
@@ -105,6 +38,46 @@ function accessStrip(bed: PlacedItem, gap: number) {
     case 'south': return {x,z:z+d,w,d:gap};
     case 'north': return {x,z:z-gap,w,d:gap};
   }
+}
+
+function TopView({room,layout,clearance,height,unit,pick}: {
+  room:RoomInput;layout:PlacedItem[];clearance?:Clearance;height:number;unit:DistanceUnit;pick?:(slot:string)=>void
+}) {
+  const {widthMm:w,depthMm:d}=room;
+  const scale=Math.min(232/w,227/d), left=(320-w*scale)/2, top=(350-d*scale)/2;
+  const x=(mm:number)=>left+mm*scale, y=(mm:number)=>top+mm*scale;
+  const bed=layout.find(p=>p.slotId===clearance?.slotId);
+  const strip=bed&&clearance&&accessStrip(bed,clearance.actualMm);
+  const warning=clearance&&clearance.actualMm<clearance.minimumMm;
+  return <Svg width="100%" height={height} viewBox="0 0 320 320" accessibilityLabel="План комнаты сверху">
+    <Rect x={left-3} y={top-3} width={w*scale+6} height={d*scale+6} fill={room.wallColor??WALL_PAINTS[0].color}/>
+    <Rect x={left} y={top} width={w*scale} height={d*scale} fill="#E3C49B"/>
+    {Array.from({length:Math.floor(d/210)},(_,i)=><Line key={i} x1={left} x2={x(w)} y1={y((i+1)*210)} y2={y((i+1)*210)} stroke="#BC9468" strokeWidth={.6}/>)}
+    {[room.window,room.door].map((o,i)=>{
+      const horizontal=o.wall==='north'||o.wall==='south';
+      const ox=horizontal?o.offsetMm:o.wall==='west'?0:w;
+      const oz=horizontal?(o.wall==='north'?0:d):o.offsetMm;
+      return <Line key={i} x1={x(ox)} y1={y(oz)} x2={x(ox+(horizontal?o.widthMm:0))} y2={y(oz+(horizontal?0:o.widthMm))} stroke={i?'#AB7851':'#B9DAD0'} strokeWidth="4"/>;
+    })}
+    {strip&&<Rect x={x(strip.x)} y={y(strip.z)} width={strip.w*scale} height={strip.d*scale} fill={warning?'#ECB098':'#D8E7AD'}/>}
+    {layout.map(slot=>{
+      const [fw,fd]=footprint(slot),item=itemOf(slot),ox=x(slot.xMm),oz=y(slot.zMm),sw=fw*scale,sd=fd*scale;
+      const turn=slot.rotationDeg;
+      return <G key={slot.slotId} onPress={pick?()=>pick(slot.slotId):undefined}>
+        <Rect x={ox} y={oz} width={sw} height={sd} fill={item.category==='bed'?'#91AB90':item.category==='desk'?'#BB9266':'#BB9468'} stroke="#8B795F" strokeWidth="1.4"/>
+        {item.category==='bed'&&<G rotation={turn} originX={ox+sw/2} originY={oz+sd/2}>
+          {[-1,1].map(side=><Rect key={side} x={ox+sw/2+side*item.widthMm*scale*.245-item.widthMm*scale*.22} y={oz+sd/2-item.depthMm*scale*.47} width={item.widthMm*scale*.44} height={item.depthMm*scale*.22} fill="#FFF6E4"/>)}
+          {[.08,.14,.20].map(pos=><Line key={pos} x1={ox+sw/2-item.widthMm*scale*.47} x2={ox+sw/2+item.widthMm*scale*.47} y1={oz+sd/2-item.depthMm*scale*pos} y2={oz+sd/2-item.depthMm*scale*pos} stroke="#AABCA2" strokeWidth="1"/>)}
+        </G>}
+      </G>;
+    })}
+    {clearance&&strip&&(()=>{
+      const label=distance(clearance.actualMm,unit), width=label.length*6.5+12, center=Math.max(width/2,Math.min(320-width/2,x(strip.x+strip.w/2)));
+      const base=y(strip.z+strip.d*.37);
+      return <G pointerEvents="none"><Rect x={center-width/2} y={base-12} width={width} height={20} rx={4} fill={warning?'#F5D4C2':'#E8F0C9'}/>
+        <SvgText textAnchor="middle" x={center} y={base+2} fontSize="11" fontWeight="bold" fill="#183C30">{label}</SvgText></G>;
+    })()}
+  </Svg>;
 }
 
 type Session = ReturnType<typeof createRoomVision>;
@@ -176,23 +149,16 @@ function Card({children,tone}: {children:ReactNode;tone?:'green'|'alert'|'scene'
   return <View style={[styles.card,tone==='green'&&styles.greenCard,tone==='alert'&&styles.alertCard,tone==='scene'&&styles.sceneCard]}>{children}</View>;
 }
 
-function Button({label,onPress,primary,disabled,link,wide,selected}: {
-  label:string;onPress:()=>void;primary?:boolean;disabled?:boolean;link?:boolean;wide?:boolean;selected?:boolean
+function Button({label,onPress,primary,disabled,link,wide,selected,lime}: {
+  label:string;onPress:()=>void;primary?:boolean;disabled?:boolean;link?:boolean;wide?:boolean;selected?:boolean;lime?:boolean
 }) {
   return <Pressable accessibilityRole="button" accessibilityState={{disabled,selected}} disabled={disabled} onPress={onPress}
-    style={({pressed})=>[styles.button,primary&&styles.primary,link&&styles.link,wide&&styles.wide,
+    style={({pressed})=>[styles.button,primary&&styles.primary,lime&&styles.limeButton,link&&styles.link,wide&&styles.wide,
       disabled&&{opacity:.43},pressed&&{opacity:.78}]}>
     <Text style={[styles.buttonText,primary&&styles.onPrimary]}>{label}</Text>
   </Pressable>;
 }
 
-function Summary({estimate,title='Итого'}: {estimate:Estimate;title?:string}) {
-  const over=estimate.remainingKopecks<0;
-  return <Card tone={over?'alert':'green'}>
-    <View style={styles.between}><Text style={styles.label}>{title}</Text><Text style={[styles.amount,over&&styles.error]}>{rubles(estimate.totalKopecks)}</Text></View>
-    <View style={styles.between}><Text style={styles.caption}>{over?'Сверх бюджета':'Осталось в бюджете'}</Text><Text style={[styles.label,over&&styles.error]}>{rubles(Math.abs(estimate.remainingKopecks))}</Text></View>
-  </Card>;
-}
 const dimensions = (room:RoomInput) => [room.widthMm,room.depthMm,room.heightMm]
   .map(mm=>String(mm/1000).replace('.',',')).join(' × ')+' м';
 
@@ -249,6 +215,10 @@ function values(room:RoomInput) {
 }
 function RoomVision() {
   const [page,setPage]=useState('home');
+  const {width}=useWindowDimensions();
+  const sceneHeight=Math.min(width,540)-40;
+  const [projection,setProjection]=useState<'3d'|'plan'>('3d');
+  const [wallColor,setWallColor]=useState<string>(WALL_PAINTS[0].color);
   const [cache]=useState(()=>new Map<string,string>());
   const [session]=useState(()=>createRoomVision({
     getItem:key=>cache.get(key)??null, setItem:(key,value)=>{cache.set(key,value);},
@@ -330,7 +300,7 @@ function RoomVision() {
   function showRoom(room:unknown, keepLayout=false) {
     const result=keepLayout?session.updateRoom(room):session.generate(room);
     setOfferReplan(false);
-    if(result.status==='ready'){setErrors({});setNotice('');pick('bed');setPage('plan');update();}
+    if(result.status==='ready'){setErrors({});setNotice('');pick('bed');setProjection('3d');setPage('plan');update();}
     else if(result.status==='invalid_input'){
       setErrors(Object.fromEntries(result.errors.map(e=>[e.field,fieldMessages[e.field]??e.message])));
       const field=result.errors[0]?.field;
@@ -344,7 +314,7 @@ function RoomVision() {
     } else {setErrors({});setNotice(result.reason);}
   }
   function editRoom(room:RoomInput,fromPlan:boolean) {
-    setInput(values(room));setDoor(room.door.wall);setWindow(room.window.wall);
+    setWallColor(room.wallColor??WALL_PAINTS[0].color);setInput(values(room));setDoor(room.door.wall);setWindow(room.window.wall);
     setErrors({});setNotice('');setOpening(null);setOfferReplan(false);setFormFromPlan(fromPlan);setPage('form');
   }
   function formRoom():RoomInput {
@@ -355,7 +325,7 @@ function RoomVision() {
       const rounded=Math.round(scaled);
       return Math.abs(scaled-rounded)<1e-7?rounded:NaN;
     };
-    return {widthMm:entry('widthMm'),depthMm:entry('depthMm'),heightMm:entry('heightMm'),budgetKopecks:entry('budgetKopecks'),
+    return {wallColor,widthMm:entry('widthMm'),depthMm:entry('depthMm'),heightMm:entry('heightMm'),budgetKopecks:entry('budgetKopecks'),
       door:{wall:door,offsetMm:entry('door.offsetMm'),widthMm:entry('door.widthMm')},
       window:{wall:window,offsetMm:entry('window.offsetMm'),widthMm:entry('window.widthMm'),heightMm:entry('window.heightMm'),sillHeightMm:entry('window.sillHeightMm')}};
   }
@@ -369,7 +339,7 @@ function RoomVision() {
       if(session.saveProject().status!=='saved')throw new Error();
       const snapshot=session.getState().confirmed;
       await AsyncStorage.setItem(projectKey,cache.get(projectKey)!);
-      setSavedInfo(snapshot);setNotice('Проект сохранён на устройстве.');
+      setSavedInfo(snapshot);setProjection('3d');setPage('saved');setNotice('Проект сохранён на устройстве.');
     } catch {
       if(previous===undefined)cache.delete(projectKey);
       else cache.set(projectKey,previous);
@@ -381,10 +351,10 @@ function RoomVision() {
     if(projectWrite.current)return;
     const result=session.loadProject();
     if(result.status!=='loaded'){setNotice('Не удалось открыть сохранённую спальню.');return;}
-    setMenu(null);setDraft(null);pick('bed');setNotice('');setPage('plan');update();
+    setMenu(null);setDraft(null);setProjection('3d');pick('bed');setNotice('');setPage('plan');update();
   }
-  const slot=plan?.layout.find(p=>p.slotId===selected)??plan?.layout[0];
-  const activeItem=slot && itemOf(slot);
+  const clearanceSlot=state.confirmed?.clearances[0]?.slotId;
+  const confirmedBed=state.confirmed?.layout.find(piece=>piece.slotId===clearanceSlot);
   const clearance=plan?.clearances[0];
   const guideCards=[
     ['Задайте размеры','Введите габариты комнаты и укажите, где находятся дверь и окно.'],
@@ -393,9 +363,9 @@ function RoomVision() {
   ];
   function back() {
     if (page==='editor') { draft?.cancel();setDraft(null);setPage('plan');return; }
-    if (state.preview) { session.cancelReplacement();update();return; }
+    if (state.preview) { session.cancelReplacement();setPage('sizes');update();return; }
     setNotice('');
-    setPage(page==='estimate' || (page==='form'&&formFromPlan) ? 'plan':'home');
+    setPage(page==='estimate' || page==='sizes' || page==='saved' || (page==='form'&&formFromPlan) ? 'plan':'home');
   }
   useEffect(()=>{
     const subscription=BackHandler.addEventListener('hardwareBackPress',()=>{
@@ -416,7 +386,7 @@ function RoomVision() {
   function openingCard(kind:'door'|'window') {
     const isDoor=kind==='door', selectedWall=isDoor?door:window;
     const label=isDoor?'Дверь':'Окно';
-    return <Card>
+    return <View>
       <Pressable accessibilityRole="button" accessibilityState={{expanded:opening===kind}} onPress={()=>setOpening(opening===kind?null:kind)} style={styles.opening}>
         <View style={styles.flex}><Text style={styles.label}>{label} · {wallLabels[selectedWall].toLowerCase()}</Text>
           <Text style={styles.caption}>{input[kind+'.widthMm']} см · отступ {input[kind+'.offsetMm']} см</Text></View>
@@ -428,7 +398,7 @@ function RoomVision() {
         <View style={styles.row}>{field(isDoor?'door.offsetMm':'window.offsetMm')}{field(isDoor?'door.widthMm':'window.widthMm')}</View>
         {!isDoor&&<View style={styles.row}>{field('window.heightMm')}{field('window.sillHeightMm')}</View>}
       </>}
-    </Card>;
+    </View>;
   }
   function guideContent(inMenu:boolean) {
     const step=inMenu?menuGuide:guide;
@@ -457,91 +427,122 @@ function RoomVision() {
       </View>
     </>;
   }
-  const savedPlan=page==='home'?savedInfo:null;
-  const header = page==='home' ? 'RoomVision' : ({
-    guide:'Как пользоваться',form:'Параметры спальни',plan:'Моя спальня',estimate:'Смета',editor:'Расстановка',
-  } as Record<string,string>)[page];
-  return <SafeAreaView style={styles.safe}>
-    <StatusBar barStyle="dark-content"/>
-    <View style={styles.header}>
-      {page!=='home'&&<Button label="‹ Назад" link onPress={back}/>}
-      <Text accessibilityRole="header" style={styles.brand}>{header}</Text>
-      <Button label="☰ Меню" link onPress={()=>openPanel('menu')}/>
-    </View>
+  const home=page==='home';
+  const savedPlan=home?savedInfo:null;
+  const homeRoom=savedPlan?.room??demo;
+  const homeLayout=savedPlan?.layout??exampleLayout;
+  const homeClearance=savedPlan?.clearances[0]??(generatedDemo.status==='ready'?generatedDemo.plan.clearances[0]:undefined);
+  const planning=page==='plan'||page==='sizes'||page==='saved';
+  const preview=state.preview;
+  const bed=plan?.layout.find(p=>itemOf(p).category==='bed');
+  const over=(plan?.estimate.remainingKopecks??0)<0;
+  const saved=page==='saved';
+  const meters=(mm:number)=>String(mm/1000).replace('.',',');
+  const roomSize=(r:RoomInput)=>meters(r.widthMm)+' × '+meters(r.depthMm)+' м';
+  function openEditor() {
+    const next=session.beginPlacement();
+    if(next){setDraft(next);setMenu(null);setPage('editor');}
+  }
+  return <SafeAreaView style={[styles.safe,home&&styles.homeSafe]}>
+    <StatusBar barStyle={home&&!menu?'light-content':'dark-content'}/>
     <ScrollView ref={screenScroll} automaticallyAdjustKeyboardInsets keyboardDismissMode="on-drag"
-      keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
-      {page==='home' && <>
-        <Text style={styles.title}>{preferences.name?'Привет, '+preferences.name+'!':savedPlan?'С возвращением':'Поместится ли кровать в вашей спальне?'}</Text>
-        {savedPlan
-          ? <Card><Text style={styles.label}>Моя спальня</Text>
-            <Bedroom room={savedPlan.room} layout={savedPlan.layout} clearance={savedPlan.clearances[0]}/>
-            <Text style={styles.caption}>{dimensions(savedPlan.room)}</Text>
-            <Text style={styles.amount}>{rubles(savedPlan.estimate.totalKopecks)}</Text>
-          </Card>
-          : <Card tone="scene"><Bedroom room={demo} layout={exampleLayout} clearance={generatedDemo.status==='ready'?generatedDemo.plan.clearances[0]:undefined}/>
-            <Text style={styles.label}>Размеры, примерка и смета мебели</Text>
-          </Card>}
-        {savedPlan&&<Button label="Продолжить проект" primary disabled={saving} onPress={openSaved}/>}
-        <Button label="Открыть пример" primary={!savedPlan} disabled={!ready} onPress={()=>showRoom(demo)}/>
-        <Button label="Новая спальня" disabled={!ready} onPress={()=>editRoom(demo,false)}/>
-        <Button label="Как пользоваться" link onPress={()=>{setGuide(0);setPage('guide');}}/>
+      keyboardShouldPersistTaps="handled" style={styles.safe} contentContainerStyle={[styles.content,home&&styles.homeContent]}>
+      {home ? <>
+        <View style={styles.hero}>
+          <View style={styles.between}><Text style={styles.wordmark}>ROOMVISION</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel="Меню" hitSlop={8} onPress={()=>openPanel('menu')} style={styles.heroMenu}><Text style={styles.lightText}>☰</Text></Pressable>
+          </View>
+          <Text style={[styles.title,styles.heroTitle]}>{savedPlan?'Моя спальня':'Спальня\nпо вашим меркам'}</Text>
+          <Text style={styles.heroLead}>{savedPlan?'Сохранённая планировка':'Проверьте проход и стоимость мебели'}</Text>
+          <View style={styles.heroScene}><Bedroom room={homeRoom} layout={homeLayout} orbitEnabled background="#22483C" height={sceneHeight} unit={preferences.unit} clearance={homeClearance}/></View>
+          <View style={styles.between}><Text style={styles.heroMeta}>{savedPlan?'Мой проект':'Пример спальни'}</Text><Text style={styles.heroMeta}>{roomSize(homeRoom)}</Text></View>
+        </View>
+        <View style={styles.homeActions}>
+          {savedPlan&&<Button label="Продолжить проект" lime disabled={saving} onPress={openSaved}/>}
+          <Button label="Открыть пример" lime={!savedPlan} disabled={!ready} onPress={()=>showRoom(demo)}/>
+          <Button label="Ввести свои размеры" disabled={!ready} onPress={()=>editRoom(demo,false)}/>
+        </View>
+      </> : <>
+        <View style={styles.pageNav}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Назад" hitSlop={4} style={styles.navPill} onPress={back}><Text style={styles.navText}>‹ Назад</Text></Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel="Меню" hitSlop={5} style={styles.navPill} onPress={()=>openPanel('menu')}><Text style={styles.navText}>☰</Text></Pressable>
+        </View>
       </>}
       {page==='guide' && guideContent(false)}
       {page==='form' && <>
-        <Text style={styles.title}>Размеры комнаты</Text>
+        <View><Text style={styles.title}>Размеры спальни</Text><Text style={styles.caption}>Для планировки укажите размеры комнаты.</Text></View>
         <View style={styles.row}>{field('widthMm')}{field('depthMm')}</View>
         <View style={styles.row}>{field('heightMm')}{field('budgetKopecks')}</View>
-        {openingCard('door')}{openingCard('window')}
-        <Card tone="green"><RoomDiagram room={formRoom()}/></Card>
+        <View style={styles.surface}>{openingCard('door')}<View style={styles.rule}/>{openingCard('window')}</View>
+        <View style={styles.surface}><Text style={styles.label}>Цвет стен</Text>
+          <View style={styles.swatches}>{WALL_PAINTS.map(paint=><Pressable key={paint.color} accessibilityRole="radio"
+            accessibilityLabel={paint.name} accessibilityState={{checked:wallColor===paint.color}} onPress={()=>setWallColor(paint.color)}
+            style={[styles.swatchOption,wallColor===paint.color&&styles.currentPaint]}>
+            <View style={[styles.swatch,{backgroundColor:paint.color}]}/><Text style={styles.paintLabel}>{paint.name}</Text>
+          </Pressable>)}</View>
+        </View>
         {!!notice&&<Card tone="alert"><Text style={styles.error}>{notice}</Text></Card>}
-        <Button label={formFromPlan?'Применить параметры':'Расставить мебель'} primary onPress={submit}/>
-        {offerReplan&&<Button label="Подобрать новую расстановку" onPress={()=>showRoom(formRoom())}/>}
+        <View style={styles.bottomActions}><Button label={formFromPlan?'Применить параметры':'Расставить мебель'} primary onPress={submit}/>
+          {offerReplan&&<Button label="Подобрать новую расстановку" onPress={()=>showRoom(formRoom())}/>}
+        </View>
       </>}
-      {page==='plan' && plan && slot && activeItem && <>
-        <Text style={styles.caption}>{dimensions(plan.room)}{state.preview?' · предпросмотр':''}</Text>
-        <Card tone="scene">
-          <Bedroom room={plan.room} layout={plan.layout} selected={selected} orbitEnabled pick={state.preview?undefined:pick} clearance={clearance}/>
-          <View style={styles.between}><Text style={[styles.label,clearance&&clearance.actualMm<clearance.minimumMm&&styles.error]}>
-            {clearance?'Проход '+distance(clearance.actualMm,preferences.unit):'Проход'}
-          </Text><Text style={styles.caption}>{clearance?'Минимум '+distance(clearance.minimumMm,preferences.unit):''}</Text></View>
-        </Card>
-        {!!notice&&<Card tone={notice.startsWith('Не удалось')?'alert':'green'}><Text style={styles.label}>{notice}</Text></Card>}
-        <Summary estimate={plan.estimate} title={state.preview?'Итого в примерке':'Мебель'}/>
-        {state.preview ? <>
-          <Text style={styles.section}>Замена кровати</Text>
-          {CATALOG.filter(item=>item.category==='bed').map(item=>{
-            const installed=state.confirmed?.layout.find(p=>p.slotId===slot.slotId)?.catalogItemId===item.id;
-            return <FurnitureRow key={item.id} item={item} active={item.id===slot.catalogItemId}
-              hint={installed?'Уже в комнате':item.id===slot.catalogItemId?'Предпросмотр':'Примерить'}
-              onPress={()=>{session.previewReplacement(slot.slotId,item.id);update();}}/>;
-          })}
-          {!!state.preview.violations.length&&<Card tone="alert">{state.preview.violations.map((v,i)=><Text key={i} style={styles.error}>{v.message}</Text>)}</Card>}
-          <View style={styles.row}><Button wide label="Отмена" onPress={back}/>
-            <Button wide label="Применить" primary disabled={!state.preview.canApply ||
-              state.confirmed?.layout.find(p=>p.slotId===slot.slotId)?.catalogItemId===slot.catalogItemId}
-              onPress={()=>{if(session.applyReplacement()){setNotice('Кровать заменена');update();}}}/></View>
-        </> : <>
-          <Text style={styles.section}>Мебель в комнате</Text>
-          {plan.layout.map(p=><FurnitureRow key={p.slotId} item={itemOf(p)} active={p.slotId===slot.slotId} onPress={()=>pick(p.slotId)}/>)}
-          <View style={styles.row}>
-            <Button wide label="Переставить" onPress={()=>{const next=session.beginPlacement();if(next){setDraft(next);setPage('editor');}}}/>
-            {activeItem.category==='bed'&&<Button wide label="Сменить размер" onPress={()=>{
-              session.previewReplacement(slot.slotId,slot.catalogItemId==='bed-140'?'bed-160':'bed-140');setNotice('');update();
-            }}/>}
+      {planning && plan && <>
+        <View><Text style={styles.title}>Моя спальня</Text><Text style={styles.caption}>{roomSize(plan.room)} · {preview?'Предпросмотр':saved?'Мой проект':'Планировка'}</Text></View>
+        <View style={styles.canvas}>
+          {page==='sizes'||preview||projection==='plan'
+            ? <TopView room={plan.room} layout={plan.layout} height={sceneHeight} clearance={clearance} unit={preferences.unit} pick={pick}/>
+            : <Bedroom room={plan.room} layout={plan.layout} height={sceneHeight} unit={preferences.unit} orbitEnabled pick={pick} clearance={clearance}/>}
+          {page==='plan'&&!preview&&<View style={styles.tabs}>{(['plan','3d'] as const).map(view=><Pressable key={view} accessibilityRole="tab" accessibilityState={{selected:projection===view}}
+            onPress={()=>setProjection(view)} style={[styles.tab,projection===view&&styles.activeTab]}>
+            <Text style={[styles.tabText,projection===view&&styles.activeTabText]}>{view==='plan'?'План':'Объём'}</Text></Pressable>)}</View>}
+        </View>
+        {page==='sizes'&&!preview&&bed ? <>
+          <View style={styles.sizeSheet}><Text style={styles.section}>Размер кровати</Text>
+            {CATALOG.filter(item=>item.category==='bed').map(item=>{
+              const installed=bed.catalogItemId===item.id;
+              return <View key={item.id} style={styles.sizeOption}><Text style={styles.caption}>{installed?'Сейчас в комнате':'Другой размер'}</Text>
+                <Button label={(installed?'':'Примерить ')+item.widthMm/10+' × '+item.depthMm/10+' см'+(installed?' · '+rubles(item.priceKopecks):'')}
+                  disabled={installed} primary={!installed} onPress={()=>{
+                    session.previewReplacement(bed.slotId,item.id);setNotice('');update();
+                  }}/></View>;
+            })}
           </View>
-          <View style={styles.row}><Button wide label="Смета" onPress={()=>setPage('estimate')}/>
-            <Button wide label={saving?'Сохраняем…':'Сохранить'} primary onPress={save} disabled={saving}/></View>
-          <Button label="Изменить параметры" link onPress={()=>editRoom(plan.room,true)}/>
+          <Button label="‹ К планировке" onPress={back}/>
+        </> : <>
+          <View style={styles.stats}>
+            <View style={styles.flex}><Text style={styles.statLabel}>ПРОХОД</Text>
+              <Text style={[styles.amount,clearance&&clearance.actualMm<clearance.minimumMm&&styles.warningAmount]}>{clearance?distance(clearance.actualMm,preferences.unit):'—'}</Text>
+              {clearance&&<Text style={styles.caption}>Минимум {distance(clearance.minimumMm,preferences.unit)}</Text>}
+            </View>
+            <View style={styles.flex}><Text style={styles.statLabel}>СМЕТА</Text><Text style={styles.amount}>{rubles(plan.estimate.totalKopecks)}</Text>
+              <Text style={[styles.caption,over&&styles.error]}>{over?'Перерасход':'Остаток'} {rubles(Math.abs(plan.estimate.remainingKopecks))}</Text>
+            </View>
+          </View>
+          {!!notice&&<Card tone={notice.startsWith('Не удалось')?'alert':'green'}><Text style={styles.label}>{notice}</Text></Card>}
+          {preview ? <>
+            {!!preview.violations.length&&<Card tone="alert">{preview.violations.map((v,i)=><Text key={i} style={styles.error}>{v.message}</Text>)}</Card>}
+            <View style={styles.bottomActions}>
+              {preview.canApply&&<Button label="Применить замену" primary onPress={()=>{if(session.applyReplacement()){setNotice('Кровать заменена');setPage('plan');update();}}}/>}
+              <Button label={preview.canApply?'Отмена':'Оставить кровать '+(confirmedBed?itemOf(confirmedBed).widthMm/10+' см':'в комнате')}
+                primary={!preview.canApply} onPress={()=>{session.cancelReplacement();setPage('plan');update();}}/>
+            </View>
+          </> : saved ? <View style={styles.bottomActions}><Button label="‹ На главную" onPress={()=>{setNotice('');setPage('home');}}/></View> : <View style={styles.bottomActions}>
+            <Button label="Примерить кровать" primary onPress={()=>{setNotice('');setPage('sizes');}}/>
+            <View style={styles.row}><Button wide label="Смета" onPress={()=>setPage('estimate')}/>
+              <Button wide label={saving?'Сохраняем…':'Сохранить'} onPress={save} disabled={saving}/></View>
+            <View style={styles.row}><Button wide label="Переставить" onPress={openEditor}/><Button wide label="Параметры" onPress={()=>editRoom(plan.room,true)}/></View>
+            <Button label="‹ На главную" onPress={back}/>
+          </View>}
         </>}
       </>}
       {page==='editor'&&plan&&draft&&<Editor room={plan.room} initialSlot={selected} draft={draft} unit={preferences.unit} finish={()=>{setDraft(null);setPage('plan');update();}}/>}
       {page==='estimate'&&plan&&<>
-        <Text style={styles.title}>Предварительная смета мебели</Text>
-        <Text style={styles.caption}>Демо-каталог · {plan.estimate.lines.length} позиции</Text>
+        <View><Text style={styles.title}>Смета спальни</Text><Text style={styles.caption}>Предварительные цены из демо-каталога</Text></View>
+        <View style={styles.estimateHero}><Text style={styles.heroMeta}>Всего за мебель</Text><Text style={styles.total}>{rubles(plan.estimate.totalKopecks)}</Text>
+          <Text style={styles.heroMeta}>{over?'Сверх бюджета':'Остаток бюджета'} {rubles(Math.abs(plan.estimate.remainingKopecks))}</Text></View>
         {plan.estimate.lines.map(line=><FurnitureRow key={line.slotId} item={CATALOG.find(item=>item.id===line.catalogItemId)!}/>)}
-        <Card><View style={styles.between}><Text style={styles.label}>Лимит бюджета</Text><Text style={styles.label}>{rubles(plan.estimate.budgetKopecks)}</Text></View></Card>
-        <Summary estimate={plan.estimate}/>
-        <Button label="К планировке" primary onPress={back}/>
+        <View style={styles.between}><Text style={styles.caption}>Бюджет</Text><Text style={styles.label}>{rubles(plan.estimate.budgetKopecks)}</Text></View>
+        <View style={styles.bottomActions}><Button label="‹ К планировке" onPress={back}/></View>
       </>}
       {!!notice&&page==='home'&&<Card tone="alert"><Text style={styles.error}>{notice}</Text></Card>}
     </ScrollView>
@@ -608,29 +609,63 @@ function MenuRow({icon,title,subtitle,onPress}: {icon:string;title:string;subtit
   </Pressable>;
 }
 export default function App() {return <SafeAreaProvider><RoomVision/></SafeAreaProvider>;}
+const displayFace=Platform.select({ios:"Georgia",android:"serif",default:"serif"});
 const styles=StyleSheet.create({
-  safe:{flex:1,backgroundColor:'#F7F6EF'},
-  header:{paddingHorizontal:18,minHeight:52,flexDirection:'row',alignItems:'center',gap:7,borderBottomWidth:1,borderBottomColor:'#E8E9DF'},
-  content:{padding:18,paddingBottom:28,gap:12,alignSelf:'center',width:'100%',maxWidth:540},
+  safe:{flex:1,backgroundColor:'#F4EFE3'},
+  homeSafe:{backgroundColor:'#102C24'},
+  header:{paddingHorizontal:18,minHeight:52,flexDirection:'row',alignItems:'center',gap:8},
+  content:{padding:20,paddingBottom:22,gap:14,alignSelf:'center',width:'100%',maxWidth:540,flexGrow:1},
+  homeContent:{padding:0,paddingBottom:20,gap:0},
+  hero:{backgroundColor:'#102C24',padding:20,paddingBottom:22,gap:11},
+  wordmark:{fontSize:11,fontWeight:'700',letterSpacing:2.4,color:'#DCE8AE'},
+  heroMenu:{minWidth:44,minHeight:36,alignItems:'flex-end',justifyContent:'center'},
+  lightText:{color:'#F6F1E5',fontSize:22},
+  heroTitle:{color:'#FFF9EC',fontSize:40,lineHeight:43},
+  heroLead:{color:'#D4DECC',fontSize:14,lineHeight:19,marginBottom:5},
+  heroScene:{borderRadius:16,backgroundColor:'#22483C',overflow:'hidden'},
+  heroMeta:{color:'#E4E9D7',fontSize:13,lineHeight:19},
+  homeActions:{padding:20,gap:10,flexGrow:1,justifyContent:'flex-end'},
+  pageNav:{flexDirection:'row',justifyContent:'space-between',alignItems:'center'},
+  navPill:{minHeight:34,minWidth:44,paddingHorizontal:12,alignItems:'center',justifyContent:'center',backgroundColor:'#E4E9D7',borderRadius:6},
+  navText:{color:'#21463A',fontSize:13,fontWeight:'600'},
+  canvas:{backgroundColor:'#102C24',borderRadius:14,overflow:'hidden',position:'relative'},
+  tabs:{position:'absolute',top:9,left:9,flexDirection:'row',gap:5},
+  tab:{backgroundColor:'#21463A',minHeight:38,minWidth:58,borderRadius:6,paddingHorizontal:10,justifyContent:'center',alignItems:'center'},
+  activeTab:{backgroundColor:'#DEE9B3'},tabText:{color:'#F4EFE3',fontSize:13,fontWeight:'600'},activeTabText:{color:'#18392F'},
+  stats:{flexDirection:'row',gap:18,paddingVertical:4},
+  statLabel:{fontSize:10,letterSpacing:1.2,color:'#5C6D60',fontWeight:'700',marginBottom:5},
+  warningAmount:{color:'#9A5035'},
+  estimateHero:{backgroundColor:'#102C24',borderRadius:12,padding:18,gap:8},
+  total:{fontFamily:displayFace,fontSize:44,color:'#FFF9EC',lineHeight:52},
+  sizeSheet:{backgroundColor:'#FFF9EC',padding:16,borderRadius:10,gap:16},
+  sizeOption:{gap:6},
+  bottomActions:{marginTop:'auto',paddingTop:8,gap:8},
+  surface:{padding:14,backgroundColor:'#FFF9EC',borderRadius:10,gap:10},
+  rule:{height:1,backgroundColor:'#E2DCCB'},
+  swatches:{flexDirection:'row',flexWrap:'wrap',gap:6},
+  swatchOption:{minHeight:44,minWidth:65,borderWidth:1,borderColor:'transparent',borderRadius:6,padding:5,alignItems:'center',gap:3},
+  currentPaint:{borderColor:'#234D3D'},
+  swatch:{width:32,height:20,borderRadius:4,borderWidth:1,borderColor:'#AFA88F'},
+  paintLabel:{fontSize:11,color:'#19382D'},
   flex:{flex:1},row:{flexDirection:'row',flexWrap:'wrap',gap:8},
   between:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:10},
   brand:{fontSize:16,fontWeight:'700',color:'#254F3E',flex:1},
-  title:{fontSize:29,lineHeight:34,fontWeight:'700',letterSpacing:-.5,color:'#19372A'},
-  section:{fontSize:18,fontWeight:'700',color:'#19372A'},label:{fontSize:15,fontWeight:'600',color:'#19372A'},
-  amount:{fontSize:25,letterSpacing:-.5,fontWeight:'700',color:'#19372A'},copy:{fontSize:16,lineHeight:22,color:'#455F51'},
+  title:{fontFamily:displayFace,fontSize:34,lineHeight:39,fontWeight:'400',letterSpacing:-1,color:'#19382D'},
+  section:{fontFamily:displayFace,fontSize:23,fontWeight:'400',color:'#19372A'},label:{fontSize:15,fontWeight:'600',color:'#19372A'},
+  amount:{fontFamily:displayFace,fontSize:29,letterSpacing:-.7,fontWeight:'400',color:'#19372A'},copy:{fontSize:16,lineHeight:22,color:'#455F51'},
   caption:{fontSize:13,lineHeight:18,color:'#526759'},error:{fontSize:14,lineHeight:20,color:'#95361D'},
-  card:{backgroundColor:'#FFFFFF',borderRadius:14,padding:14,gap:6,borderWidth:1,borderColor:'#E9E9DF'},
+  card:{backgroundColor:'#FFF9EC',borderRadius:10,padding:14,gap:6,borderWidth:1,borderColor:'#E9E9DF'},
   sceneCard:{backgroundColor:'#F0EDE2',borderColor:'#E9E4D4'},
-  greenCard:{backgroundColor:'#E5EDE1',borderColor:'#DFE8DA'},
+  greenCard:{backgroundColor:'#DEE9B3',borderColor:'#DFE8DA'},
   alertCard:{backgroundColor:'#FBEBDD',borderColor:'#F3DDCC'},
-  field:{minWidth:120,flexBasis:0,flexGrow:1,backgroundColor:'#fff',borderRadius:12,paddingHorizontal:12,paddingTop:8,paddingBottom:5,borderWidth:1,borderColor:'#E8EADF'},
+  field:{minWidth:120,flexBasis:0,flexGrow:1,backgroundColor:'#FFF9EC',borderRadius:7,paddingHorizontal:12,paddingTop:8,paddingBottom:5,borderWidth:1,borderColor:'#E8EADF'},
   input:{paddingVertical:6,minHeight:42,fontSize:18,fontWeight:'600',color:'#19372A'},
   inputError:{borderBottomWidth:1,borderBottomColor:'#95361D'},
-  button:{backgroundColor:'#E5EBE1',borderRadius:10,paddingHorizontal:12,minHeight:44,justifyContent:'center',alignItems:'center'},
-  primary:{backgroundColor:'#254F3E'},buttonText:{fontSize:15,fontWeight:'700',color:'#19372A'},
+  button:{backgroundColor:'#E4E9D7',borderRadius:7,paddingHorizontal:12,minHeight:44,justifyContent:'center',alignItems:'center'},
+  limeButton:{backgroundColor:'#DCE9B3'},primary:{backgroundColor:'#183D31'},buttonText:{fontSize:15,fontWeight:'700',color:'#19372A'},
   link:{backgroundColor:'transparent'},wide:{flex:1},onPrimary:{color:'#fff'},
-  furniture:{backgroundColor:'#fff',minHeight:62,borderRadius:12,paddingHorizontal:13,paddingVertical:10,
-    flexDirection:'row',alignItems:'center',gap:10,borderWidth:1,borderColor:'#E9E9DF'},
+  furniture:{minHeight:60,paddingVertical:10,
+    flexDirection:'row',alignItems:'center',gap:10,borderBottomWidth:1,borderBottomColor:'#DEDCCA'},
   furnitureActive:{borderColor:'#648773',backgroundColor:'#EAF0E6'},
   menuIcon:{width:42,height:42,borderRadius:12,alignItems:'center',justifyContent:'center',backgroundColor:'#E5EDE1'},
   opening:{minHeight:45,flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8},

@@ -15,21 +15,22 @@ export function startRoomVision() {
   })
   let selected = 'bed'
   let message = ''
+  let planView=false
   let view: ReturnType<typeof createRoomScene> | undefined
   let failed = false
   function colors() {
     return screens.isDark()
       ? { bg: '#1D2526', card: '#303A3B', text: '#F6F0E5', sub: '#C5CECA', accent: '#BED7CA', on: '#172C23', alert: '#F9B392' }
-      : { bg: '#FAF8F1', card: '#E9EEE5', text: '#192F25', sub: '#475C50', accent: '#254E3D', on: '#FFFFFF', alert: '#933E21' }
+      : { bg: '#F4EFE3', card: '#FFF9EC', text: '#192F25', sub: '#475C50', accent: '#254E3D', on: '#FFFFFF', alert: '#933E21' }
   }
   function label(s: string, size = 15, bold = false, color = colors().text) {
-    return UIText(s).style({fontSize:size, fontWeight:bold ? 700 : 400, color})
+    return UIText(s).style({fontSize:size, fontWeight:bold ? 700 : 400, fontStyle:'normal',fontFamily:size>=22?'Georgia':'Arial', color})
   }
   function button(text: string, id: string, act: () => void, primary = false) {
     const p = colors()
     return UIButton(label(text, 14, true, primary ? p.on : p.text))
       .named(id).style({paddingHorizontal:10, minHeight:44, justifyContent:'center', alignItems:'center',
-        borderRadius:11, backgroundColor:primary ? p.accent : p.card}).onClick(act)
+        borderRadius:8, backgroundColor:primary ? p.accent : p.card}).onClick(act)
   }
   function leave() {
     app.cancelReplacement()
@@ -52,11 +53,14 @@ export function startRoomVision() {
     const e = plan.estimate
     const rows = e.lines.map(line => UIRow(label(line.name), label(money(line.priceKopecks),16,true)).style({
       justifyContent:'space-between', padding:14, backgroundColor:colors().card, borderRadius:12 }))
-    UIScreen(UIColumn(label('Предварительная смета мебели',28,true), label('Демо-каталог',14), ...rows,
-      label('Итого   ' + money(e.totalKopecks),25,true), label('Бюджет   ' + money(e.budgetKopecks)),
-      label((e.remainingKopecks < 0 ? 'Сверх бюджета   ' : 'Осталось   ') + money(Math.abs(e.remainingKopecks))),
-      button('К планировке','estimate-back',openPlan,true)).style({gap:12,padding:18}))
-      .style({paddingTop:'comfort-top',backgroundColor:colors().bg}).named('estimate-screen').onBack(openPlan).open()
+    const body=UIColumn(label('Смета спальни',30),label('Предварительная смета мебели',14),
+      UIColumn(label('Всего за мебель',14,false,'#DCE5D0'),label(money(e.totalKopecks),30,false,'#FFF9EC'),
+        label((e.remainingKopecks<0?'Сверх бюджета ':'Осталось в бюджете ')+money(Math.abs(e.remainingKopecks)),14,false,'#DCE5D0'))
+        .style({padding:18,gap:5,borderRadius:10,backgroundColor:'#102C24'}),...rows,
+      UIRow(label('Бюджет'),label(money(e.budgetKopecks),16,true)).style({justifyContent:'space-between',padding:12}),
+      button('К планировке','estimate-back',openPlan)).style({gap:12,padding:18})
+    UIScreen(UIScrollable(body).style({flex:1})).style({paddingTop:'comfort-top',paddingBottom:'comfort-bottom',backgroundColor:colors().bg})
+      .named('estimate-screen').onBack(openPlan).open()
   }
   function refresh() {
     const state = app.getState()
@@ -67,13 +71,25 @@ export function startRoomVision() {
     const active = plan.layout.find(item => item.slotId === selected) ?? plan.layout[0]
     const item = CATALOG.find(c => c.id === active.catalogItemId)!
     const toggle = () => { screens.toggleTheme(); refresh() }
-    const top = UIRow(button('‹ Главная','home',leave),label('Моя спальня',19,true),
-      button(screens.isDark() ? 'Тема: тёмная' : 'Тема: светлая','plan-theme',toggle)).style({alignItems:'center',justifyContent:'space-between',gap:4})
-    const sum = label(money(plan.estimate.totalKopecks) + '  ·  проход ' + clear.actualMm / 10 + ' см',20,true)
+    const room=plan.room
+    const dim=(mm:number)=>String(mm/1000).replace('.',',')
+    const top=UIColumn(
+      UIRow(button('‹ Главная','home',leave),button(screens.isDark()?'Тема: тёмная':'Тема: светлая','plan-theme',toggle))
+        .style({alignItems:'center',justifyContent:'space-between'}),
+      label('Моя спальня',29),label(dim(room.widthMm)+' × '+dim(room.depthMm)+' м · '+(state.preview?'Примерка':'План комнаты'),13,false,p.sub),
+      UIRow(button('План','view-plan',()=>{planView=true;refresh()},planView),
+        button('Объём','view-volume',()=>{planView=false;refresh()},!planView))
+        .style({gap:6,backgroundColor:'#102C24',padding:8,borderRadius:10})
+    ).style({gap:5})
+    function metric(title:string,value:string,color=p.text) {
+      return UIColumn(label(title,13,false,p.sub),label(value,24,false,color)).style({gap:3,flexBasis:0,flexGrow:1})
+    }
+    const sum=UIRow(metric('Проход',clear.actualMm/10+' см',clear.actualMm<clear.minimumMm?p.alert:p.text),
+      metric('Смета',money(plan.estimate.totalKopecks))).style({gap:10,justifyContent:'space-between'})
     const balance = plan.estimate.remainingKopecks
     const info = label((balance < 0 ? 'Сверх бюджета ' : 'В бюджете · остаток ') + money(Math.abs(balance)),14,false,balance < 0 ? p.alert : p.sub)
     const note = label(message,14,true)
-    const row = (...children: ReturnType<typeof button>[]) => UIRow(...children).style({gap:6})
+    const row=(...children:ReturnType<typeof button>[])=>UIRow(...children.map(child=>child.style({flexGrow:1,flexBasis:0}))).style({gap:6})
     let panel
     if (state.preview) {
       const preview = state.preview
@@ -89,28 +105,29 @@ export function startRoomVision() {
         const c = CATALOG.find(entry=>entry.id === slot.catalogItemId)!
         return button(c.name.split(' ')[0],'select-'+slot.slotId,()=>{selected=slot.slotId;message='';refresh()},active.slotId===slot.slotId)
       })
-      const edit = [button('Переставить','move',()=>openPlacement(app,active.slotId,screens.isDark(),openPlan),true)]
+      const edit = [button('Переставить','move',()=>openPlacement(app,active.slotId,screens.isDark(),openPlan),item.category!=='bed')]
       if (item.category === 'bed') edit.push(button('Сменить размер','replace',()=>{
         const other = CATALOG.find(c=>c.category==='bed' && c.id!==item.id)!
         app.previewReplacement(active.slotId,other.id); message='';refresh()
-      }))
+      },true))
       panel = UIColumn(sum,info,row(...tabs),label(item.name+'  ·  '+money(item.priceKopecks),14),row(...edit),
         row(button('Параметры','edit-room',screens.parameters),button('Смета','estimate',estimate),button('Сохранить','save',()=>{
           message = app.saveProject().status==='saved' ? 'Проект сохранён на устройстве' : 'Не удалось сохранить. Попробуйте ещё раз.'
           refresh()
         })),...(message ? [note] : []))
     }
-    panel.style({gap:6,padding:12,borderRadius:16,backgroundColor:p.bg})
+    panel.style({gap:7,padding:14,backgroundColor:p.bg})
     if (!failed) {
       try {
         if (!view) {
           view = createRoomScene(id => { if (!app.getState().preview) { selected=id;message='';refresh() } })
           view.scene.onBack(back)
         }
+        view.setPlanView(planView)
         view.setDark(screens.isDark())
         view.render(plan.room,plan.layout,CATALOG,clear)
-        view.scene.widgets(UIWidget(top).style({top:'comfort-top',left:10,right:10,padding:6,backgroundColor:p.bg,borderRadius:14}),
-          UIWidget(panel).style({bottom:'comfort-bottom',left:10,right:10}))
+        view.scene.widgets(UIWidget(top).style({top:0,left:0,right:0,paddingTop:'comfort-top',paddingHorizontal:12,backgroundColor:p.bg}),
+          UIWidget(panel).style({bottom:0,left:0,right:0,paddingBottom:'comfort-bottom',backgroundColor:p.bg}))
         return
       } catch { failed = true }
     }

@@ -7,20 +7,20 @@ const walls: Wall[] = ['north', 'east', 'south', 'west']
 
 function drawShell(box: Box, room: RoomInput) {
   const { widthMm: w, depthMm: d, heightMm: h, window, door } = room
-  const panels: { wall: Wall; mesh: Mesh }[] = []
+  const panels: { wall: Wall; mesh: Mesh; paint:string; solid: Material }[] = []
   box('Основание', [w / 2, -95, d / 2], [w + 90, 110, d + 90], '#A08A72')
   box('Пол', [w / 2, -20, d / 2], [w, 40, d], '#D6BA96')
   for (const wall of walls) {
     const alongX = wall === 'north' || wall === 'south'
     const length = alongX ? w : d
     const fixed = wall === 'north' || wall === 'west' ? -30 : (alongX ? d : w) + 30
-    function panel(start: number, end: number, bottom: number, top: number, fixedWidth = 60, color = '#DED8CA', cutaway = true) {
+    function panel(start: number, end: number, bottom: number, top: number, fixedWidth = 60, color = room.wallColor ?? '#EDDFC4', cutaway = true) {
       if (end <= start || top <= bottom) return
       const mid = (start + end) / 2, y = (bottom + top) / 2
       const center: Triple = alongX ? [mid, y, fixed] : [fixed, y, mid]
       const size: Triple = alongX ? [end - start, top - bottom, fixedWidth] : [fixedWidth, top - bottom, end - start]
       const mesh = box(wall, center, size, color)
-      if (cutaway) panels.push({ wall, mesh })
+      if (cutaway) panels.push({ wall, mesh, paint:color, solid:mesh.material })
     }
     // Break the wall into full-height solids and separate lintel/sill pieces.
     const openings = [
@@ -125,8 +125,8 @@ export function createRoomScene(onPick: (slotId: string) => void) {
   let panels: ReturnType<typeof drawShell> = []
   let current: RoomInput | undefined
   let yaw = -.70, pitch = .80
-  let orbitDragged = false
-  let magnification = 1
+  let orbitDragged = false, planView=false
+  let magnification = .88
 
   const box: Box = (name, center, size, color, slot) => {
     let material = materials.get(color)
@@ -166,25 +166,32 @@ export function createRoomScene(onPick: (slotId: string) => void) {
     const aspect = viewW > 0 && viewH > 0 ? viewW / viewH : 390 / 844
     const halfFov = Math.atan(Math.tan(scene.camera.fov * Math.PI / 360) * Math.min(aspect, 1))
     const radius = Math.hypot(w, d, h * 1.10) / (2 * Math.sin(halfFov) * magnification)
-    const dx = Math.sin(yaw), dz = Math.cos(yaw)
+    const cameraPitch=planView?Math.PI/2-.001:pitch, cameraYaw=planView?0:yaw
+    const dx = Math.sin(cameraYaw), dz = Math.cos(cameraYaw)
     // Reserve the lower part of a portrait view for the editing tray. Translate
     // along camera-up so the perspective, orbit angles and picking ray stay coherent.
     if (aspect < 1) {
       const portraitOffset = Math.min(70 / (viewH || 844), .12)
       const shift = 2 * radius * Math.tan(scene.camera.fov * Math.PI / 360) * portraitOffset
-      target[0] += shift * Math.sin(pitch) * dx
-      target[1] -= shift * Math.cos(pitch)
-      target[2] += shift * Math.sin(pitch) * dz
+      target[0] += shift * Math.sin(cameraPitch) * dx
+      target[1] -= shift * Math.cos(cameraPitch)
+      target[2] += shift * Math.sin(cameraPitch) * dz
     }
-    scene.camera.position = [target[0] + radius * Math.cos(pitch) * dx,
-      target[1] + radius * Math.sin(pitch), target[2] + radius * Math.cos(pitch) * dz]
+    scene.camera.position = [target[0] + radius * Math.cos(cameraPitch) * dx,
+      target[1] + radius * Math.sin(cameraPitch), target[2] + radius * Math.cos(cameraPitch) * dz]
     scene.camera.lookAt(target)
-    for (const { wall, mesh } of panels) {
-      mesh.visible = wall === 'west' ? dx >= 0 : wall === 'east' ? dx < 0 : wall === 'north' ? dz >= 0 : dz < 0
+    for (const { wall, mesh, paint, solid } of panels) {
+      const far = wall === 'west' ? dx >= 0 : wall === 'east' ? dx < 0 : wall === 'north' ? dz >= 0 : dz < 0
+      const key=paint+'30'
+      let glass=materials.get(key)
+      if(!glass){glass=Material.unlit({color:key,transparent:true});materials.set(key,glass)}
+      const material=far?solid:glass
+      if(mesh.material!==material)mesh.material=material
     }
   }
   scene.onOpen(positionCamera)
   scene.addEventListener('touchstart', ev => {
+    if(planView){orbitDragged=false;return}
     const yaw0 = yaw, pitch0 = pitch, x0 = ev.clientX, y0 = ev.clientY
     orbitDragged = false
     ev.track({ onMove: pointer => {
@@ -208,7 +215,7 @@ export function createRoomScene(onPick: (slotId: string) => void) {
       if (!item) throw new Error('Позиция отсутствует в каталоге: ' + slot.catalogItemId)
       return { slot, item }
     })
-    const nextShell = JSON.stringify([room.widthMm, room.heightMm, room.depthMm, room.door, room.window])
+    const nextShell = JSON.stringify([room.widthMm, room.heightMm, room.depthMm, room.door, room.window, room.wallColor])
     const nextPlacement = JSON.stringify([entries, clearance])
     if (shellKey === nextShell && placementKey === nextPlacement) return
     current = room
@@ -233,13 +240,16 @@ export function createRoomScene(onPick: (slotId: string) => void) {
     sun.destroy()
     scene.destroy()
   }
+  function setPlanView(value:boolean) {
+    if(planView!==value){planView=value;positionCamera()}
+  }
   function setDark(dark: boolean) {
-    scene.skybox = dark ? '#25372F' : '#EFEAE0'
+    scene.skybox = dark ? '#020403' : '#030907'
     scene.environmentIntensity = dark ? 18000 : 25000
   }
   function zoom(factor: number) {
     magnification = Math.max(.65, Math.min(1.75, magnification * factor))
     positionCamera()
   }
-  return { scene, render, setDark, zoom, open: () => scene.open(), destroy }
+  return { scene, render, setDark, setPlanView, zoom, open: () => scene.open(), destroy }
 }

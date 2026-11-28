@@ -1,10 +1,10 @@
-import { createRoomVision, exampleBedroom, generateLayout, type FieldError, type RoomInput, type Wall } from '../backend/index.ts'
+import { WALL_PAINTS, createRoomVision, exampleBedroom, generateLayout, type FieldError, type RoomInput, type Wall } from '../backend/index.ts'
 import { floorSketch, roomDrawing } from './roomDrawing.ts'
 
 const walls: Wall[] = ['north','east','south','west']
 const wallName = {north:'Север',east:'Восток',south:'Юг',west:'Запад'}
 const scheme = {
-  light: {bg:'#F8F7F0',card:'#FFFFFF',text:'#22342B',muted:'#52665B',accent:'#234C3A',onAccent:'#FFFFFF',sub:'#E6EDE2',error:'#93401F'},
+  light: {bg:'#F4EFE3',card:'#FFF9EC',text:'#22342B',muted:'#52665B',accent:'#183B2E',onAccent:'#FFFFFF',sub:'#E6EDE2',error:'#93401F'},
   dark: {bg:'#17201C',card:'#252F29',text:'#F4F1E6',muted:'#BDC8C0',accent:'#B6DABD',onAccent:'#19261E',sub:'#334039',error:'#FFB792'},
 }
 type Section = 'door'|'window'
@@ -31,16 +31,18 @@ export function createScreens(app: ReturnType<typeof createRoomVision>, onPlan:(
   const sample = generateLayout(demo)
   const savedReader = createRoomVision(localStorage)
   let draft = roomValues(demo)
+  let editing=false
+  let wallColor:string=WALL_PAINTS[0].color
   let sides = {door:demo.door.wall, window:demo.window.wall}
   let errors:FieldError[]=[]
   let section:Section|undefined
   function label(value:string,size=16,weight:400|600|700=400,color=colors().text) {
-    return UIText(value).style({fontSize:size,fontWeight:weight,fontStyle:'normal',color})
+    return UIText(value).style({fontSize:size,fontWeight:weight,fontStyle:'normal',fontFamily:size>=24?'Georgia':'Arial',color})
   }
   function button(title:string,id:string,click:()=>void,primary=false) {
     const c=colors()
     return UIButton(label(title,15,600,primary?c.onAccent:c.text))
-      .style({minHeight:44,paddingHorizontal:12,paddingVertical:10,backgroundColor:primary?c.accent:c.sub,borderRadius:12,alignItems:'center',justifyContent:'center'})
+      .style({minHeight:44,paddingHorizontal:12,paddingVertical:10,backgroundColor:primary?c.accent:c.sub,borderRadius:8,alignItems:'center',justifyContent:'center'})
       .named(id).onClick(click)
   }
   function card(...items:Piece[]) {
@@ -48,17 +50,18 @@ export function createScreens(app: ReturnType<typeof createRoomVision>, onPlan:(
   }
   function page(title:string,id:string,back:(()=>void)|undefined,items:Piece[],refresh:()=>void) {
     const c=colors()
+    const isHome=id==='home'
     const header=UIRow(...(back?[button('‹','back',back)]:[]),label(title,19,700),
       button(dark?'Тема: тёмная':'Тема: светлая','theme',()=>{toggleTheme();refresh()}))
       .style({alignItems:'center',justifyContent:'space-between',gap:6,paddingHorizontal:16,paddingVertical:6})
-    const content=UIColumn(...items).style({padding:18,gap:12,paddingBottom:28})
-    const screen=UIScreen(header,UIScrollable(content).style({flexGrow:1,flexShrink:1})).named(id)
+    const content=UIColumn(...items).style({padding:isHome?0:18,gap:isHome?0:12,paddingBottom:28})
+    const screen=UIScreen(...(isHome?[]:[header]),UIScrollable(content).style({flexGrow:1,flexShrink:1})).named(id)
       .style({backgroundColor:c.bg,paddingTop:'comfort-top',paddingBottom:'comfort-bottom'})
     if(back) screen.onBack(back)
     screen.open()
   }
   function populate(room:RoomInput) {
-    draft=roomValues(room); sides={door:room.door.wall,window:room.window.wall}; errors=[];section=undefined
+    wallColor=room.wallColor??WALL_PAINTS[0].color;draft=roomValues(room); sides={door:room.door.wall,window:room.window.wall}; errors=[];section=undefined
   }
   function example() {
     if(app.generate(demo).status==='ready'){populate(demo);onPlan()}
@@ -66,19 +69,24 @@ export function createScreens(app: ReturnType<typeof createRoomVision>, onPlan:(
   function home() {
     const saved=savedReader.loadProject()
     const plan=saved.status==='loaded'?savedReader.getState().confirmed:null
-    const items:Piece[]=[label(plan?'С возвращением':'Проверьте, поместится ли кровать',30,700)]
-    if(plan) {
-      items.push(card(label('Моя спальня',20,600),roomDrawing(plan.room,plan.layout),
-        label(fmt(plan.room.widthMm/1000)+' × '+fmt(plan.room.depthMm/1000)+' м · '+money(plan.estimate.totalKopecks),18,600)),
-        button('Продолжить проект','continue',()=>{if(app.loadProject().status==='loaded'){populate(plan.room);onPlan()}else home()},true))
-    } else {
-      items.push(label('Узнайте ширину прохода и стоимость мебели в вашей комнате.',16,400,colors().muted))
-      if(sample.status==='ready') items.push(roomDrawing(demo,sample.plan.layout))
-      if(saved.status==='unavailable')items.push(card(label('Не удалось открыть сохранённую спальню',16,600,colors().error),button('Повторить','retry-load',home)))
+    const preview=plan??(sample.status==='ready'?sample.plan:null)
+    const darkText='#F5EFE0', mint='#DDE9AF'
+    const hero:Piece[]=[
+      UIRow(label('ROOMVISION',12,600,mint),button(dark?'Тема: тёмная':'Тема: светлая','theme',()=>{toggleTheme();home()}))
+        .style({alignItems:'center',justifyContent:'space-between'}),
+      label(plan?'Моя спальня':'Спальня\nпо вашим меркам',32,400,darkText)]
+    if(preview){
+      hero.push(UIColumn(roomDrawing(preview.room,preview.layout,preview.clearances[0],true)).style({padding:8,borderRadius:12,backgroundColor:'#22483C'}),
+        UIRow(label(plan?'Моя спальня':'Пример спальни',15,600,darkText),
+          label(fmt(preview.room.widthMm/1000)+' × '+fmt(preview.room.depthMm/1000)+' м',14,400,mint))
+          .style({justifyContent:'space-between'}))
     }
-    items.push(button('Открыть пример','example',example,!plan),button('Новая спальня','new',()=>{populate(demo);form()}),
+    const items:Piece[]=[UIColumn(...hero).style({padding:20,paddingVertical:30,gap:16,backgroundColor:'#102C24'})]
+    if(plan)items.push(button('Продолжить проект','continue',()=>{if(app.loadProject().status==='loaded'){populate(plan.room);onPlan()}else home()},true))
+    if(saved.status==='unavailable')items.push(card(label('Не удалось открыть сохранённую спальню',16,600,colors().error),button('Повторить','retry-load',home)))
+    items.push(UIButton(label('Открыть пример',15,600,'#183B2E')).named('example').style({minHeight:44,alignItems:'center',justifyContent:'center',backgroundColor:'#DFEAB3',borderRadius:8}).onClick(example),button('Ввести свои размеры','new',()=>{editing=false;populate(demo);form()}),
       button('Как пользоваться','guide',()=>guide(0)))
-    page('RoomVision','home',undefined,items,home)
+    page('RoomVision','home',undefined,[items[0],UIColumn(...items.slice(1)).style({padding:18,gap:9})],home)
   }
   const guideSteps=[
     ['Задайте размеры','Укажите ширину и длину спальни. Выберите стену двери и окна и задайте отступ от угла.'],
@@ -114,7 +122,7 @@ export function createScreens(app: ReturnType<typeof createRoomVision>, onPlan:(
     return Math.abs(num-rounded)<1e-7 ? rounded : NaN
   }
   function readRoom():RoomInput {
-    return {widthMm:scaled('widthMm',1000),depthMm:scaled('depthMm',1000),heightMm:scaled('heightMm',1000),
+    return {wallColor,widthMm:scaled('widthMm',1000),depthMm:scaled('depthMm',1000),heightMm:scaled('heightMm',1000),
       budgetKopecks:scaled('budgetKopecks',100),door:{wall:sides.door,widthMm:scaled('door.widthMm',10),offsetMm:scaled('door.offsetMm',10)},
       window:{wall:sides.window,widthMm:scaled('window.widthMm',10),offsetMm:scaled('window.offsetMm',10),heightMm:scaled('window.heightMm',10),sillHeightMm:scaled('window.sillHeightMm',10)}}
   }
@@ -130,14 +138,20 @@ export function createScreens(app: ReturnType<typeof createRoomVision>, onPlan:(
     }
     return UIColumn(...items).style({gap:6})
   }
-  function submit() {
-    const result=app.generate(readRoom())
+  function submit(regenerate=false) {
+    const result=editing&&!regenerate?app.updateRoom(readRoom()):app.generate(readRoom())
     if(result.status==='ready'){errors=[];onPlan();return}
     if(result.status==='invalid_input'){
       errors=result.errors
       const item=errors[0]?.field.split('.')[0]
       if(item==='door'||item==='window')section=item
       form();return
+    }
+    if(result.status==='layout_conflict'){
+      const conflict=()=>page('Расстановка','layout-conflict',form,[
+        label('Мебель не помещается',24,600),...result.violations.map(v=>label(v.message)),
+        button('Вернуться к параметрам','adjust',form),button('Подобрать новую расстановку','regenerate',()=>submit(true),true)],conflict)
+      conflict();return
     }
     const empty=()=>page('Моя спальня','no-layout',form,[label('Пока не помещается',28,700),
       label(result.reason),button('Изменить параметры','adjust',form,true)],empty)
@@ -149,12 +163,18 @@ export function createScreens(app: ReturnType<typeof createRoomVision>, onPlan:(
       label('Размеры комнаты',26,700),
       UIRow(field('widthMm','Ширина, м'),field('depthMm','Длина, м')).style({gap:10}),
       UIRow(field('heightMm','Высота, м'),field('budgetKopecks','Бюджет, ₽')).style({gap:10}),
-      label('Проёмы',20,600),opening('door'),opening('window'),
+            label('Проёмы',20,600),opening('door'),opening('window'),
+      label('Цвет стен',20,600),
+      UIRow(...WALL_PAINTS.map(p=>UIButton(label((p.color===wallColor?'✓ ':'')+p.name,13,600,'#162B23'))
+        .named('paint-'+p.color.slice(1)).style({backgroundColor:p.color,borderRadius:8,padding:9,minHeight:44,
+          alignItems:'center',justifyContent:'center',borderWidth:p.color===wallColor?2:0,borderColor:'#183B2E'})
+        .onClick(()=>{wallColor=p.color;form()}))).style({flexWrap:'wrap',gap:7}),
       card(sketch,label('Север сверху · дверь охристая, окно голубое',13,400,colors().muted)),
-      button('Расставить мебель','generate',submit,true)],form)
+      button(editing?'Применить изменения':'Расставить мебель','generate',()=>submit(),true)],form)
   }
   function parameters() {
     const plan=app.getState().confirmed
+    editing=!!plan
     if(plan)populate(plan.room)
     form()
   }

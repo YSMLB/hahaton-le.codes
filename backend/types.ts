@@ -11,6 +11,7 @@ export interface WindowOpening extends Opening {
   heightMm: number
 }
 export interface RoomInput {
+  wallColor?: string
   widthMm: number
   depthMm: number
   heightMm: number

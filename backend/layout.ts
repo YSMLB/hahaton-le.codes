@@ -3,6 +3,13 @@ import { isWall, overlap } from "./geometry.ts";
 
 export { inspectLayout } from "./geometry.ts";
 
+export const WALL_PAINTS = [
+  { name: "Лён", color: "#EDDFC4" },
+  { name: "Шалфей", color: "#ADC3AC" },
+  { name: "Терракота", color: "#D6A38D" },
+  { name: "Туман", color: "#AEBDCA" },
+] as const;
+
 type RecordValue = Record<string, unknown>;
 type RoomResult = { ok: true; room: RoomInput } | { ok: false; errors: FieldError[] };
 
@@ -40,6 +47,10 @@ function readOpening(
 export function validateRoom(input: unknown): RoomResult {
   const raw = asRecord(input);
   const errors: FieldError[] = [];
+  const wallColor = raw.wallColor;
+  if (wallColor !== undefined && (typeof wallColor !== "string" || !/^#[0-9a-f]{6}$/i.test(wallColor))) {
+    errors.push({ field: "wallColor", message: "Выберите цвет стен." });
+  }
   const widthMm = readInteger(raw.widthMm, "widthMm", 2000, 8000, "Введите целую ширину от 2000 до 8000 мм.", errors);
   const depthMm = readInteger(raw.depthMm, "depthMm", 2000, 8000, "Введите целую длину от 2000 до 8000 мм.", errors);
   const heightMm = readInteger(raw.heightMm, "heightMm", 2000, 4000, "Введите целую высоту от 2000 до 4000 мм.", errors);
@@ -65,6 +76,7 @@ export function validateRoom(input: unknown): RoomResult {
     return { ok: false, errors };
   }
   return { ok: true, room: { widthMm, depthMm, heightMm, budgetKopecks, door,
+    ...(typeof wallColor === "string" ? { wallColor } : {}),
     window: { ...window, sillHeightMm, heightMm: windowHeight } } };
 }
 

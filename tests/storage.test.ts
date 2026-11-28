@@ -56,6 +56,20 @@ test('a fresh store restores the last valid snapshot', () => {
   assert.deepEqual(createProjectStore(storage, knownItems).loadProject(), { status: 'loaded', project });
 });
 
+test('wall paint survives reopening and older projects keep their default finish', () => {
+  const storage = memoryStorage();
+  const store = createProjectStore(storage, knownItems);
+  const project = sample();
+  assert.deepEqual(store.saveProject(project), { status: 'saved' });
+  assert.deepEqual(store.loadProject(), { status: 'loaded', project });
+  project.room.wallColor = '#ADC3AC';
+  assert.deepEqual(store.saveProject(project), { status: 'saved' });
+  assert.deepEqual(createProjectStore(storage, knownItems).loadProject(), { status: 'loaded', project });
+  const invalid = { ...project, room: { ...project.room, wallColor: 'invalid' } };
+  assert.deepEqual(store.saveProject(invalid), { status: 'unavailable', reason: 'invalid_project' });
+  assert.deepEqual(store.loadProject(), { status: 'loaded', project });
+});
+
 test('corrupt, obsolete or rejected snapshots remain available for diagnosis', () => {
   const storage = memoryStorage();
   const store = createProjectStore(storage, knownItems);
