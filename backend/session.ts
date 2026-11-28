@@ -1,4 +1,6 @@
-import { CATALOG_VERSION } from './catalog.ts'
+import { CATALOG, CATALOG_VERSION } from './catalog.ts'
+import { inspectLayout } from './geometry.ts'
+import type { PlacedItem, Wall } from './types.ts'
 import { generateLayout, previewReplacement, restorePlan } from './planner.ts'
 import type { Plan, Replacement } from './planner.ts'
 import { createProjectStore, SCHEMA_VERSION } from './storage.ts'
@@ -16,6 +18,42 @@ export function createRoomVision(storage: StoragePort, now = () => new Date().to
   let preview: Extract<Replacement, {status: 'preview'}> | null = null
 
   return {
+    beginPlacement() {
+      const original = confirmed
+      if (!original || preview) return null
+      const draft = snapshot(original.layout)
+      const sides: Wall[] = ['north', 'east', 'south', 'west']
+      let closed = false
+      const inspect = () => inspectLayout(original.room, draft, CATALOG)
+      function find(slotId: string) {
+        return draft.find(item => item.slotId === slotId)
+      }
+      return {
+        state: () => ({ layout: snapshot(draft), ...inspect() }),
+        move(slotId: string, xMm: number, zMm: number) {
+          const item = find(slotId)
+          if (closed || !item || !Number.isSafeInteger(xMm) || !Number.isSafeInteger(zMm)) return false
+          item.xMm = xMm
+          item.zMm = zMm
+          return true
+        },
+        rotate(slotId: string) {
+          const item = find(slotId)
+          if (closed || !item) return false
+          item.rotationDeg = ((item.rotationDeg + 90) % 360) as PlacedItem['rotationDeg']
+          if (item.accessSide) item.accessSide = sides[(sides.indexOf(item.accessSide) + 1) % 4]
+          return true
+        },
+        apply() {
+          const { violations, clearances } = inspect()
+          if (closed || confirmed !== original || preview || violations.length) return false
+          confirmed = { ...original, layout: snapshot(draft), clearances }
+          closed = true
+          return true
+        },
+        cancel() { closed = true },
+      }
+    },
     getState() {
       return snapshot({ confirmed, preview })
     },

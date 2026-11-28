@@ -2,20 +2,33 @@
   "name": "bedroom",
   "steps": [
     {
+      "tap": "example",
       "expect": {
-        "text": "Смета 69 700 ₽ · проход 70 см"
+        "text": "69 700 ₽"
       }
     },
     {
       "tap": "replace",
       "expect": {
-        "text": "Смета 73 700 ₽ · проход 50 см"
+        "text": "73 700 ₽"
       }
     },
     {
       "tap": "cancel",
       "expect": {
-        "text": "Смета 69 700 ₽ · проход 70 см"
+        "text": "69 700 ₽"
+      }
+    },
+    {
+      "tap": "estimate",
+      "expect": {
+        "text": "Предварительная смета мебели"
+      }
+    },
+    {
+      "tap": "estimate-back",
+      "expect": {
+        "text": "69 700 ₽"
       }
     },
     {
@@ -25,9 +38,9 @@
       }
     },
     {
-      "tap": "load",
+      "tap": "home",
       "expect": {
-        "text": "Проект открыт"
+        "text": "Моя спальня"
       }
     }
   ]

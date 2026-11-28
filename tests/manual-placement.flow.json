@@ -1,0 +1,58 @@
+{
+  "name": "manual-placement",
+  "steps": [
+    {
+      "tap": "example"
+    },
+    {
+      "tap": "move",
+      "expect": {
+        "screen": "placement"
+      }
+    },
+    {
+      "drag": "drag-desk",
+      "to": "drag-bed",
+      "ms": 400,
+      "expect": {
+        "text": "Предметы пересекаются"
+      }
+    },
+    {
+      "tap": "apply-move",
+      "expect": {
+        "screen": "placement"
+      }
+    },
+    {
+      "tap": "cancel-move",
+      "expect": {
+        "text": "69 700 ₽"
+      }
+    },
+    {
+      "tap": "move"
+    },
+    {
+      "tap": "pick-desk"
+    },
+    {
+      "tap": "rotate",
+      "expect": {
+        "text": "90°"
+      }
+    },
+    {
+      "tap": "apply-move",
+      "expect": {
+        "text": "69 700 ₽"
+      }
+    },
+    {
+      "tap": "save",
+      "expect": {
+        "text": "Проект сохранён"
+      }
+    }
+  ]
+}

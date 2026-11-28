@@ -1,0 +1,35 @@
+{
+  "name": "placement",
+  "steps": [
+    {
+      "tap": "example",
+      "expect": {
+        "text": "69 700 ₽"
+      }
+    },
+    {
+      "tap": "select-desk"
+    },
+    {
+      "tap": "move"
+    },
+    {
+      "tap": "rotate"
+    },
+    {
+      "tap": "cancel-move",
+      "expect": {
+        "text": "69 700 ₽"
+      }
+    },
+    {
+      "tap": "move"
+    },
+    {
+      "tap": "apply-move",
+      "expect": {
+        "text": "69 700 ₽"
+      }
+    }
+  ]
+}

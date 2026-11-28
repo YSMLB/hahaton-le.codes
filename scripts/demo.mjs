@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { createRoomVision, exampleBedroom } from '../dist/src/index.js'
+import { createRoomVision, exampleBedroom } from '../dist/backend/index.js'
 
 const data = new Map()
 const storage = { getItem: key => data.get(key) ?? null, setItem: (key, value) => data.set(key, value) }

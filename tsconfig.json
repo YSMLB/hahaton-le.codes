@@ -13,7 +13,7 @@
     "skipLibCheck": true
   },
   "include": [
-    "src/**/*.ts",
+    "backend/**/*.ts", "src/index.ts",
     "tests/**/*.ts"
   ]
 }

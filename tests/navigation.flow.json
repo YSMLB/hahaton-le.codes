@@ -1,0 +1,59 @@
+{
+  "name": "navigation",
+  "steps": [
+    {
+      "tap": "theme",
+      "expect": {
+        "text": "Тема: тёмная"
+      }
+    },
+    {
+      "tap": "theme",
+      "expect": {
+        "text": "Тема: светлая"
+      }
+    },
+    {
+      "tap": "guide",
+      "expect": {
+        "text": "Шаг 1 из 3"
+      }
+    },
+    {
+      "tap": "guide-next",
+      "expect": {
+        "text": "Шаг 2 из 3"
+      }
+    },
+    {
+      "tap": "guide-next",
+      "expect": {
+        "text": "Шаг 3 из 3"
+      }
+    },
+    {
+      "tap": "guide-next",
+      "expect": {
+        "text": "69 700 ₽"
+      }
+    },
+    {
+      "tap": "plan-theme",
+      "expect": {
+        "text": "Тема: тёмная"
+      }
+    },
+    {
+      "tap": "edit-room",
+      "expect": {
+        "text": "Параметры спальни"
+      }
+    },
+    {
+      "tap": "generate",
+      "expect": {
+        "text": "69 700 ₽"
+      }
+    }
+  ]
+}

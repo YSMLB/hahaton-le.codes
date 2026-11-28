@@ -1,4 +1,5 @@
-import type { CatalogItem, Clearance, PlacedItem, RoomInput, Wall } from '../src/types.ts'
+import type { CatalogItem, Clearance, PlacedItem, RoomInput, Wall } from '../../backend/types.ts'
+import { cushion, oakFloor } from './surfaces.ts'
 
 type Triple = [number, number, number]
 type Box = (name: string, centerMm: Triple, sizeMm: Triple, color: string, slot?: string) => Mesh
@@ -7,7 +8,8 @@ const walls: Wall[] = ['north', 'east', 'south', 'west']
 function drawShell(box: Box, room: RoomInput) {
   const { widthMm: w, depthMm: d, heightMm: h, window, door } = room
   const panels: { wall: Wall; mesh: Mesh }[] = []
-  box('Пол', [w / 2, -40, d / 2], [w, 80, d], '#D6BA96')
+  box('Основание', [w / 2, -95, d / 2], [w + 90, 110, d + 90], '#A08A72')
+  box('Пол', [w / 2, -20, d / 2], [w, 40, d], '#D6BA96')
   for (const wall of walls) {
     const alongX = wall === 'north' || wall === 'south'
     const length = alongX ? w : d
@@ -29,14 +31,28 @@ function drawShell(box: Box, room: RoomInput) {
     for (const opening of openings) {
       const end = opening.offsetMm + opening.widthMm
       panel(cursor, opening.offsetMm, 0, h)
+      panel(cursor, opening.offsetMm, 0, 65, 82, '#F6EFE1')
       panel(opening.offsetMm, end, 0, opening.bottom)
       panel(opening.offsetMm, end, opening.top, h)
       panel(opening.offsetMm, end, opening.bottom, Math.min(opening.top, opening.bottom + 24), 86, opening.color)
+      const isWindow = opening.wall === window.wall && opening.offsetMm === window.offsetMm
+      const trim = Math.min(40, opening.widthMm / 7)
+      const paint = isWindow ? '#F7F5EB' : '#B99974'
+      panel(opening.offsetMm, opening.offsetMm + trim, opening.bottom, opening.top, 92, paint)
+      panel(end - trim, end, opening.bottom, opening.top, 92, paint)
+      panel(opening.offsetMm, end, Math.max(opening.bottom, opening.top - trim), opening.top, 92, paint)
+      if (isWindow) {
+        panel(opening.offsetMm, end, opening.bottom, opening.top, 12, '#B5D2D6')
+        const middle = (opening.offsetMm + end) / 2
+        panel(middle - trim / 2, middle + trim / 2, opening.bottom, opening.top, 72, paint)
+        panel(opening.offsetMm, end, opening.bottom, Math.min(opening.top, opening.bottom + trim), 160, paint)
+      }
       // A floor-level marker remains visible when this wall is cut away.
       panel(opening.offsetMm, end, 0, 10, 100, opening.color, false)
       cursor = end
     }
     panel(cursor, length, 0, h)
+    panel(cursor, length, 0, 65, 82, '#F6EFE1')
   }
   return panels
 }
@@ -55,19 +71,28 @@ function drawFurniture(box: Box, slot: PlacedItem, item: CatalogItem) {
       [swapped ? sz * d : sx * w, sy * h, swapped ? sx * w : sz * d], color, slot.slotId)
   }
   if (item.category === 'bed') {
-    part('Каркас', .5, .18, .5, 1, .36, 1, '#946C50')
-    part('Матрас', .5, .42, .52, .97, .2, .95, '#EFE6D7')
-    part('Изголовье', .5, .5, .02, 1, 1, .04, '#AD8B6F')
-    part('Покрывало', .5, .535, .675, .97, .03, .63, '#7E9D8F')
-    for (const x of [.26, .74]) part('Подушка', x, .56, .19, .40, .08, .2, '#FAF4EA')
+    part('Цоколь кровати', .5, .10, .51, .85, .20, .85, '#725646')
+    part('Каркас', .5, .26, .50, .98, .19, .98, '#B28B65')
+    part('Матрас', .5, .43, .51, .965, .22, .96, '#F8F3E6')
+    part('Изголовье', .5, .53, .035, 1, .94, .07, '#997B67')
+    for (const x of [.26, .74]) part('Мягкая спинка', x, .72, .072, .465, .51, .055, '#C1A58D')
+    part('Одеяло', .5, .50, .685, 1, .21, .615, '#799B89')
+    part('Отворот', .5, .581, .412, .975, .095, .09, '#A9BCAD')
+    part('Льняная дорожка', .5, .60, .815, .977, .047, .18, '#BA8D71')
+    for (const x of [.26, .74]) part('Подушка', x, .62, .18, .43, .20, .215, '#FCF4E2')
   } else if (item.category === 'wardrobe') {
     part('Шкаф', .5, .5, .5, 1, 1, 1, '#977554')
     for (const x of [.25, .75]) part('Фасад', x, .5, .015, .48, .97, .03, '#C3A581')
+    for (const x of [.46, .54]) part('Ручка', x, .48, .01, .012, .14, .02, '#4C463C')
+    // The back of the wardrobe is visible in the cutaway view.
+    for (const x of [.25, .75]) part('Задняя панель', x, .5, .99, .48, .96, .02, '#AB8968')
   } else {
     part('Столешница', .5, .975, .5, 1, .05, 1, '#BA946B')
     for (const x of [.07, .93]) {
       for (const z of [.05, .95]) part('Ножка', x, .475, z, .08, .95, .05, '#555A53')
     }
+    part('Выдвижной ящик', .5, .85, .70, .79, .15, .34, '#9C7451')
+    part('Ручка ящика', .5, .86, .875, .29, .025, .02, '#51483F')
   }
   return { width, depth }
 }
@@ -85,15 +110,23 @@ function drawClearance(box: Box, bed: PlacedItem, width: number, depth: number, 
 
 /** The caller supplies either the confirmed or preview layout and the matching clearance. */
 export function createRoomScene(onPick: (slotId: string) => void) {
-  const scene = new Scene({ skybox: '#EEECE6' })
-  const sun = Light.sun({ direction: [-.6, -1, -.4], intensity: 85000, shadowsQuality: 2 })
+  const scene = new Scene({
+    skybox: '#EFEAE0', environmentIntensity: 25000,
+    postProcessing: { ambientOcclusion: { radius: .20, intensity: .9, quality: 'low' } },
+  })
+  const sun = Light.sun({ direction: [.44, -1, -.35], intensity: 58000, shadowsQuality: 2 })
   scene.add(sun)
   const materials = new Map<string, Material>()
+  const parquet = oakFloor()
+  const textile = cushion(.32), pillow = cushion(.57)
+  const softParts = new Set(['Подушка', 'Матрас', 'Мягкая спинка', 'Одеяло', 'Отворот', 'Льняная дорожка'])
   const geometry: Mesh[] = []
+  let shellCount = 0, shellKey = '', placementKey = ''
   let panels: ReturnType<typeof drawShell> = []
   let current: RoomInput | undefined
-  let yaw = .65, pitch = .82
+  let yaw = -.70, pitch = .80
   let orbitDragged = false
+  let magnification = 1
 
   const box: Box = (name, center, size, color, slot) => {
     let material = materials.get(color)
@@ -101,10 +134,19 @@ export function createRoomScene(onPick: (slotId: string) => void) {
       material = Material.lit({ color, roughness: .88 })
       materials.set(color, material)
     }
-    const mesh = Mesh.box({ name, material,
-      size: [size[0] / 1000, size[1] / 1000, size[2] / 1000],
-      position: [center[0] / 1000, center[1] / 1000, center[2] / 1000],
-      castShadows: true, receiveShadows: true })
+    const dimensions: Triple = [size[0] / 1000, size[1] / 1000, size[2] / 1000]
+    const options = { name, material,
+      position: [center[0] / 1000, center[1] / 1000, center[2] / 1000] as Triple,
+      castShadows: true, receiveShadows: true }
+    let mesh: Mesh
+    if (name === 'Пол') {
+      const floor = Geometry.box(dimensions).scaleUV(dimensions[0] / 2.4, dimensions[2] / 1.6)
+      mesh = Mesh.from(floor, { ...options, material: parquet })
+    } else if (softParts.has(name)) {
+      mesh = Mesh.from(name === 'Подушка' ? pillow : textile, { ...options, scale: dimensions })
+    } else {
+      mesh = Mesh.box({ ...options, size: dimensions })
+    }
     if (slot !== undefined) {
       mesh.aspect(Shape, {})
       mesh.addEventListener('click', () => {
@@ -123,8 +165,17 @@ export function createRoomScene(onPick: (slotId: string) => void) {
     const [viewW, viewH] = scene.camera.displaySize
     const aspect = viewW > 0 && viewH > 0 ? viewW / viewH : 390 / 844
     const halfFov = Math.atan(Math.tan(scene.camera.fov * Math.PI / 360) * Math.min(aspect, 1))
-    const radius = Math.hypot(w, d, h * 1.36) / (2 * Math.sin(halfFov))
+    const radius = Math.hypot(w, d, h * 1.10) / (2 * Math.sin(halfFov) * magnification)
     const dx = Math.sin(yaw), dz = Math.cos(yaw)
+    // Reserve the lower part of a portrait view for the editing tray. Translate
+    // along camera-up so the perspective, orbit angles and picking ray stay coherent.
+    if (aspect < 1) {
+      const portraitOffset = Math.min(70 / (viewH || 844), .12)
+      const shift = 2 * radius * Math.tan(scene.camera.fov * Math.PI / 360) * portraitOffset
+      target[0] += shift * Math.sin(pitch) * dx
+      target[1] -= shift * Math.cos(pitch)
+      target[2] += shift * Math.sin(pitch) * dz
+    }
     scene.camera.position = [target[0] + radius * Math.cos(pitch) * dx,
       target[1] + radius * Math.sin(pitch), target[2] + radius * Math.cos(pitch) * dz]
     scene.camera.lookAt(target)
@@ -146,11 +197,10 @@ export function createRoomScene(onPick: (slotId: string) => void) {
     } })
   })
 
-  function clearGeometry() {
-    scene.remove(...geometry)
-    for (const mesh of geometry) mesh.destroy()
-    geometry.length = 0
-    panels = []
+  function clearGeometry(from: number) {
+    const removed = geometry.splice(from)
+    scene.remove(...removed)
+    for (const mesh of removed) mesh.destroy()
   }
   function render(room: RoomInput, layout: readonly PlacedItem[], catalog: readonly CatalogItem[], clearance?: Clearance | null) {
     const entries = layout.map(slot => {
@@ -158,9 +208,19 @@ export function createRoomScene(onPick: (slotId: string) => void) {
       if (!item) throw new Error('Позиция отсутствует в каталоге: ' + slot.catalogItemId)
       return { slot, item }
     })
-    clearGeometry()
+    const nextShell = JSON.stringify([room.widthMm, room.heightMm, room.depthMm, room.door, room.window])
+    const nextPlacement = JSON.stringify([entries, clearance])
+    if (shellKey === nextShell && placementKey === nextPlacement) return
     current = room
-    panels = drawShell(box, room)
+    if (shellKey !== nextShell) {
+      clearGeometry(0)
+      panels = drawShell(box, room)
+      shellKey = nextShell
+      shellCount = geometry.length
+    } else {
+      clearGeometry(shellCount)
+    }
+    placementKey = nextPlacement
     for (const { slot, item } of entries) {
       const { width, depth } = drawFurniture(box, slot, item)
       if (clearance?.slotId === slot.slotId && item.category === 'bed') drawClearance(box, slot, width, depth, clearance)
@@ -168,10 +228,18 @@ export function createRoomScene(onPick: (slotId: string) => void) {
     positionCamera()
   }
   function destroy() {
-    clearGeometry()
+    clearGeometry(0)
     scene.remove(sun)
     sun.destroy()
     scene.destroy()
   }
-  return { scene, render, open: () => scene.open(), destroy }
+  function setDark(dark: boolean) {
+    scene.skybox = dark ? '#25372F' : '#EFEAE0'
+    scene.environmentIntensity = dark ? 18000 : 25000
+  }
+  function zoom(factor: number) {
+    magnification = Math.max(.65, Math.min(1.75, magnification * factor))
+    positionCamera()
+  }
+  return { scene, render, setDark, zoom, open: () => scene.open(), destroy }
 }

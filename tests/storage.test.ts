@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { CATALOG, CATALOG_VERSION, CatalogError, calculateEstimate } from '../src/catalog.ts';
-import { exampleBedroom } from '../src/example.ts';
-import { PROJECT_KEY, SCHEMA_VERSION, createProjectStore } from '../src/storage.ts';
-import type { SavedProject } from '../src/types.ts';
+import { CATALOG, CATALOG_VERSION, CatalogError, calculateEstimate } from '../backend/catalog.ts';
+import { exampleBedroom } from '../backend/example.ts';
+import { PROJECT_KEY, SCHEMA_VERSION, createProjectStore } from '../backend/storage.ts';
+import type { SavedProject } from '../backend/types.ts';
 
 function sample(): SavedProject {
   return {

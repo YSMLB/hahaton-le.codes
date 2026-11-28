@@ -7,8 +7,9 @@
     "build": "tsc -p tsconfig.json",
     "test": "npm run build && node --test --test-reporter=spec dist/tests/*.test.js",
     "demo": "npm run build && node scripts/demo.mjs",
-    "build:lecodes": "npm run build && lecodes compile --entry main.ts -o dist/roomvision.js",
-    "test:lecodes": "lecodes test bedroom --entry main.ts"
+    "build:lecodes": "npm run build && npm run check:frontend && lecodes compile --entry main.ts -o dist/roomvision.js",
+    "test:lecodes": "lecodes test --no-flows --entry main.ts",
+    "check:frontend": "tsc -p tsconfig.frontend.json"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

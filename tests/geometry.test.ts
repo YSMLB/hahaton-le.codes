@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { CATALOG } from "../src/catalog.ts";
-import { exampleBedroom } from "../src/example.ts";
-import { inspectLayout, layoutCandidates, validateRoom } from "../src/layout.ts";
-import type { PlacedItem, Wall } from "../src/types.ts";
+import { CATALOG } from "../backend/catalog.ts";
+import { exampleBedroom } from "../backend/example.ts";
+import { inspectLayout, layoutCandidates, validateRoom } from "../backend/layout.ts";
+import type { PlacedItem, Wall } from "../backend/types.ts";
 
 const room = exampleBedroom();
 const bed: PlacedItem = { slotId: "bed", catalogItemId: "bed-140", xMm: 1100, zMm: 400, rotationDeg: 0, accessSide: "east" };

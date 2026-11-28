@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   CATALOG, createRoomVision, exampleBedroom, generateLayout, PROJECT_KEY,
-} from '../src/index.ts'
+} from '../backend/index.ts'
 
 function memoryStorage() {
   const values = new Map<string, string>()
