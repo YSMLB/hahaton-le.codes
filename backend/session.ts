@@ -1,7 +1,7 @@
 import { CATALOG, CATALOG_VERSION } from './catalog.ts'
 import { inspectLayout } from './geometry.ts'
 import type { PlacedItem, Wall } from './types.ts'
-import { generateLayout, previewReplacement, restorePlan } from './planner.ts'
+import { generateLayout, previewReplacement, restorePlan, updateLayoutRoom } from './planner.ts'
 import type { Plan, Replacement } from './planner.ts'
 import { createProjectStore, SCHEMA_VERSION } from './storage.ts'
 import type { StoragePort } from './storage.ts'
@@ -61,6 +61,14 @@ export function createRoomVision(storage: StoragePort, now = () => new Date().to
       const result = generateLayout(input)
       preview = null
       if (result.status === 'ready') confirmed = snapshot(result.plan)
+      return result
+    },
+    updateRoom(input: unknown) {
+      const result = confirmed ? updateLayoutRoom(input, confirmed.layout) : generateLayout(input)
+      if (result.status === 'ready') {
+        confirmed = snapshot(result.plan)
+        preview = null
+      }
       return result
     },
     previewReplacement(slotId: string, catalogItemId: string): Replacement {

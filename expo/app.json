@@ -1,0 +1,8 @@
+{
+  "expo": {
+    "name": "RoomVision",
+    "slug": "roomvision",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light"
+  }
+}

@@ -2,6 +2,27 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createRoomVision, exampleBedroom } from '../backend/index.ts'
 
+test('editing room parameters preserves valid manual positions and rejects incompatible dimensions', () => {
+  const values = new Map<string, string>();
+  const app = createRoomVision({
+    getItem: key => values.get(key) ?? null,
+    setItem: (key, value) => { values.set(key, value); },
+  });
+  app.generate(exampleBedroom());
+  const edit = app.beginPlacement()!;
+  assert.equal(edit.move('desk', 0, 700), true);
+  assert.equal(edit.apply(), true);
+  const before = app.getState().confirmed!;
+  const budgetChange = app.updateRoom({ ...before.room, budgetKopecks: 8_000_000 });
+  assert.equal(budgetChange.status, 'ready');
+  assert.deepEqual(app.getState().confirmed?.layout, before.layout);
+  assert.equal(app.getState().confirmed?.estimate.remainingKopecks, 1_030_000);
+  const confirmed = app.getState().confirmed;
+  const shrinking = app.updateRoom({ ...before.room, widthMm: 2600 });
+  assert.equal(shrinking.status, 'layout_conflict');
+  assert.deepEqual(app.getState().confirmed, confirmed);
+});
+
 function fixture() {
   let saved: string | null = null
   const storage = { getItem: () => saved, setItem: (_key: string, value: string) => { saved = value } }

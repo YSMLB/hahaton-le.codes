@@ -14,9 +14,19 @@ export type Generation =
   | { status: 'invalid_input'; errors: FieldError[] }
   | { status: 'no_layout'; reason: string }
 
+export type RoomUpdate = Generation | { status: 'layout_conflict'; violations: Violation[] }
+
 function planWithEstimate(room: RoomInput, layout: PlacedItem[], catalog: readonly CatalogItem[], clearances: Clearance[]): Plan {
   const estimate = calculateEstimate(layout, catalog, room.budgetKopecks)
   return { room, layout, estimate, clearances, status: estimate.remainingKopecks < 0 ? 'over_budget' : 'in_budget' }
+}
+
+export function updateLayoutRoom(input: unknown, layout: PlacedItem[]): RoomUpdate {
+  const parsed = validateRoom(input)
+  if (!parsed.ok) return { status: 'invalid_input', errors: parsed.errors }
+  const inspection = inspectLayout(parsed.room, layout, CATALOG)
+  if (inspection.violations.length) return { status: 'layout_conflict', violations: inspection.violations }
+  return { status: 'ready', plan: planWithEstimate(parsed.room, layout, CATALOG, inspection.clearances) }
 }
 
 export function generateLayout(input: unknown, catalog: readonly CatalogItem[] = CATALOG): Generation {
